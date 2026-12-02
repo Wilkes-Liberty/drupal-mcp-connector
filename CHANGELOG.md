@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.6.0] - 2026-12-02
+
+### Added
+- `auth.grants` and `auth.tenantGrants` accept the inbound `sub` as a key, looked up before the client id, as `auth.actors` and `auth.policies` already do (#555). One relay edge can now serve many people who sign in through the same MCP client: each person reaches only the agent bound to their own `sub`. Usage attribution, `/usage` and `/assessor` resolve the tenant the same way, so each person reads only their own partition. Without a `sub` row, the client id row applies as before. Offboarding removes and tombstones the row the caller routes by: offboarding one user of a shared client does not lock out the others, and the offboarded user cannot fall back to the client row. A grant row that is not a list is now a denial instead of being ignored.
+
+### Changed
+- OAuth scope checks are exact match only (DEV-1349). A token that holds `mcp_config` and not `mcp_config_read` is refused for config-read tools (`drupal_config_get`, `drupal_config_list`, `drupal_drush_config_status`, and config-read module bindings), matching mcp_sentinel. `mcp_config_read` still admits those reads; `mcp_config` still admits config writes. Grant both scopes to a developer consumer that must read and write config, and update config-read bindings from `mcp_config` to `mcp_config_read`.
+
+### Security
+- Bump `hono` to 4.13.23 and `@hono/node-server` to 2.1.11 (#557), past GHSA-3gg2-335m-rxc6, GHSA-rmxm-3fg6-px4f, GHSA-jpvv-r467-5p4w and GHSA-qv5m-9pm6-hqp3. The `overrides` floors now require those versions.
+
 ## [5.5.1] - 2026-11-12
 
 ### Fixed
