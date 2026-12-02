@@ -98,7 +98,7 @@ granted scopes are the authoritative capability set; the connector's own preset
 
 On a network-facing HTTPS connector the **inbound** access token is a second
 principal (#178). Its scopes gate which MCP tools, resources, and prompts are
-discovered or invoked; optional `auth.grants` (client id → site names) gate
+discovered or invoked; optional `auth.grants` (`sub` or client id → site names, `sub` row first) gate
 which configured targets that principal may address. Caller-supplied site or
 scope arguments never become that grant. The inbound token is still never
 forwarded to Drupal.

@@ -21,6 +21,7 @@ import { grantedScopesSatisfy } from "./scope-satisfaction.js";
 import { resolveSecurityConfig, SecurityError } from "./security.js";
 import { networkToolScopeDenial, requiredScopesForTool } from "./tool-scopes.js";
 import { lookupWorkflow } from "./workflow-index.js";
+import { principalGrantRow } from "./grant-row.js";
 
 const identityStore = new AsyncLocalStorage();
 
@@ -408,9 +409,7 @@ export function resolveGrantedSiteNames(identity, configuredNames, grants) {
   const grantMap = grants === undefined ? getInboundGrants() : grants;
 
   if (grantMap) {
-    const listed = identity.clientId
-      ? new Map(Object.entries(grantMap)).get(identity.clientId)
-      : undefined;
+    const listed = principalGrantRow(grantMap, identity);
     if (!Array.isArray(listed)) return [];
     return listed.map(String).filter((name) => known.has(name));
   }
@@ -705,3 +704,5 @@ export function filterPromptsByPrincipal(prompts, identity, visibleTools) {
     return visible.has(toolName);
   });
 }
+
+export { principalGrantRow };

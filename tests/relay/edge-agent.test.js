@@ -2651,6 +2651,7 @@ describe("laboratory tenant onboarding (#265)", () => {
 
   async function startOnboardHarness({
     policies, promotions, evidence, evidenceAnchor, approvalRequiredTools, revocationFile, usage,
+    grants, tenantGrants,
   } = {}) {
     const channel = createChannelFile();
     const token = `channel-alpha-${randomBytes(24).toString("hex")}`;
@@ -2662,8 +2663,8 @@ describe("laboratory tenant onboarding (#265)", () => {
       auth: resourceServerAuth({
         ...(revocationFile ? { revocationFile } : {}),
       }),
-      grants: { "mcp-edge-alpha": ["tenant-alpha"] },
-      tenantGrants: { "mcp-edge-alpha": ["mcp-edge-alpha"] },
+      grants: grants ?? { "mcp-edge-alpha": ["tenant-alpha"] },
+      tenantGrants: tenantGrants ?? { "mcp-edge-alpha": ["mcp-edge-alpha"] },
       channelCredentials: createChannelCredentialStore({ filePath: channel.filePath }),
       ledger,
       ...(policies ? { policies } : {}),
@@ -2922,6 +2923,49 @@ describe("laboratory tenant offboarding (#267)", () => {
     expect(reconnect.denied).toBe("unauthenticated");
     expect(harness.edge.hasAgent).toBe(false);
     expect(storeLookupGone(harness.channel.filePath, harness.token)).toBe(true);
+  });
+
+  it("offboards one user of a shared client without locking out the client", async () => {
+    const lab = sealedOnboardLab();
+    const keys = generateNotaryKeys();
+    const notary = createNotary(keys);
+    const harness = await startOnboardHarness({
+      policies: { ...lab.policies, "user-a": lab.digest, "user-c": lab.digest },
+      promotions: lab.promotions,
+      evidence: createEvidenceLedger(),
+      evidenceAnchor: { publicKey: keys.publicPin, submit: (digest) => notary.include(digest) },
+      grants: { "user-a": ["tenant-alpha"], "desktop-app": ["tenant-alpha"] },
+      tenantGrants: { "user-a": ["mcp-edge-alpha"], "desktop-app": ["mcp-edge-alpha"] },
+    });
+    await connectAttestingAgent({
+      port: harness.edge.agentPort,
+      token: harness.token,
+      enforcement: lab.enforcement,
+    });
+
+    // A user with only a sub row can be offboarded.
+    const result = await harness.edge.offboardTenant({
+      identity: { clientId: "desktop-app", sub: "user-a" },
+    });
+    expect(result.ok).toBe(true);
+    expect(result.export.tenant).toBe("mcp-edge-alpha");
+
+    // The offboarded user cannot fall back to the shared client row.
+    const asA = await issuer.signToken({ clientId: "desktop-app", sub: "user-a" });
+    const aRes = await modernCall(harness.edge.northboundUrl, asA, {
+      name: "drupal_list_nodes",
+      args: { site: "tenant-alpha" },
+    });
+    expect(aRes.status).toBe(403);
+    expect(JSON.parse(aRes.body)).toEqual({ error: "offboarded" });
+
+    // Another user of the same client is not marked offboarded.
+    const asC = await issuer.signToken({ clientId: "desktop-app", sub: "user-c" });
+    const cRes = await modernCall(harness.edge.northboundUrl, asC, {
+      name: "drupal_list_nodes",
+      args: { site: "tenant-alpha" },
+    });
+    expect(cRes.body).not.toMatch(/offboarded/);
   });
 
   it("refuses offboard when the assessor cannot be exported", async () => {

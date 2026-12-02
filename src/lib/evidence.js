@@ -13,6 +13,7 @@
 
 import { digestPayload } from "./contracts/types.js";
 import { loadPinnedPublicKey, verifyInclusion } from "./anchor.js";
+import { principalGrantRow } from "./grant-row.js";
 import { POLICY_DIGEST } from "./policy-promotion.js";
 
 /** Explicit absences are identifiers, not missing fields. */
@@ -378,11 +379,11 @@ export function readEvidence({
   ledger = null,
 } = {}) {
   if (!ledger || typeof ledger.query !== "function") return READ_DENIED;
-  if (!isRecord(identity) || typeof identity.clientId !== "string" || !identity.clientId) {
+  if (!isRecord(identity) || (!nonEmpty(identity.sub) && !nonEmpty(identity.clientId))) {
     return READ_DENIED;
   }
   if (!isRecord(tenantGrants)) return READ_DENIED;
-  const granted = grantIds(new Map(Object.entries(tenantGrants)).get(identity.clientId));
+  const granted = grantIds(principalGrantRow(tenantGrants, identity));
   if (!granted.length) return READ_DENIED;
   const hint = typeof tenant === "string" && tenant.trim() ? tenant.trim() : null;
   if (hint && !granted.includes(hint)) return READ_DENIED;
@@ -598,4 +599,8 @@ export function exportAssessor({
     throw new Error("Assessor export carried a forbidden key; the pack was not emitted.");
   }
   return pack;
+}
+
+function nonEmpty(value) {
+  return typeof value === "string" && value !== "";
 }

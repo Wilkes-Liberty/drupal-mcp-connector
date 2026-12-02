@@ -362,6 +362,30 @@ describe("deny-by-default tool scope table (DEV-862)", () => {
 });
 
 describe("resolveGrantedSiteNames", () => {
+  it("uses a grant keyed by the signed-in user before the client", () => {
+    const grants = {
+      "content-agent": ["production"],
+      "agent-1": ["development"],
+    };
+    expect(resolveGrantedSiteNames(identity(), names, grants)).toEqual(["development"]);
+  });
+
+  it("gives two users of one client only their own sites", () => {
+    const grants = { "user-a": ["staging"], "user-b": ["development"] };
+    expect(resolveGrantedSiteNames(identity({ sub: "user-a" }), names, grants))
+      .toEqual(["staging"]);
+    expect(resolveGrantedSiteNames(identity({ sub: "user-b" }), names, grants))
+      .toEqual(["development"]);
+    expect(resolveGrantedSiteNames(identity({ sub: "user-c" }), names, grants))
+      .toEqual([]);
+  });
+
+  it("ignores a comment key that matches the user", () => {
+    const grants = { _note: ["production"], "content-agent": ["staging"] };
+    expect(resolveGrantedSiteNames(identity({ sub: "_note" }), names, grants))
+      .toEqual(["staging"]);
+  });
+
   it("does not filter when there is no inbound principal", () => {
     expect(resolveGrantedSiteNames(null, names, null)).toEqual(names);
   });

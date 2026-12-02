@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import {
   acceptAgentHello,
   boundSiteNames,
+  normalizeGrants,
   resolveTenantRoute,
   selectTenantSession,
   siteBindingKey,
@@ -140,6 +141,87 @@ describe("selectTenantSession", () => {
       grantedSiteNames: ["tenant-alpha", "tenant-beta"],
       sessions: [a, b],
     })).toEqual({ session: null, reason: "not_entitled" });
+  });
+});
+
+describe("resolveTenantRoute by signed-in user", () => {
+  const alice = { agentId: "dev-alice", sites: ["dev-alice"] };
+  const bob = { agentId: "dev-bob", sites: ["dev-bob"] };
+  const sessions = [alice, bob];
+  const tenantGrants = {
+    "user-alice": ["dev-alice"],
+    "user-bob": ["dev-bob"],
+    "shared-app": ["dev-bob"],
+  };
+
+  it("routes two users of the same client to their own agents", () => {
+    const viaAlice = resolveTenantRoute({
+      identity: { sub: "user-alice", clientId: "desktop-app" },
+      tenantGrants,
+      grantedSiteNames: ["dev-alice"],
+      sessions,
+    });
+    expect(viaAlice.session).toBe(alice);
+    expect(viaAlice.tenant).toBe("dev-alice");
+    const viaBob = resolveTenantRoute({
+      identity: { sub: "user-bob", clientId: "desktop-app" },
+      tenantGrants,
+      grantedSiteNames: ["dev-bob"],
+      sessions,
+    });
+    expect(viaBob.session).toBe(bob);
+  });
+
+  it("never routes one user to another user's agent by hint", () => {
+    expect(resolveTenantRoute({
+      identity: { sub: "user-alice", clientId: "desktop-app" },
+      callerTenant: "dev-bob",
+      tenantGrants,
+      grantedSiteNames: ["dev-alice"],
+      sessions,
+    })).toMatchObject({ session: null, reason: "not_entitled" });
+  });
+
+  it("prefers the user row over the client row", () => {
+    const routed = resolveTenantRoute({
+      identity: { sub: "user-alice", clientId: "shared-app" },
+      tenantGrants,
+      grantedSiteNames: ["dev-alice"],
+      sessions,
+    });
+    expect(routed.session).toBe(alice);
+  });
+
+  it("keeps the client row when the user has none", () => {
+    const routed = resolveTenantRoute({
+      identity: { sub: "user-carol", clientId: "shared-app" },
+      tenantGrants,
+      grantedSiteNames: ["dev-bob"],
+      sessions,
+    });
+    expect(routed.session).toBe(bob);
+  });
+
+  it("refuses an unenrolled user of an unlisted client", () => {
+    expect(resolveTenantRoute({
+      identity: { sub: "user-carol", clientId: "desktop-app" },
+      tenantGrants,
+      grantedSiteNames: [],
+      sessions,
+    })).toMatchObject({ session: null, reason: "not_entitled" });
+  });
+});
+
+describe("malformed grant rows", () => {
+  it("treats a non-list sub row as a denial, not a fallback to the client row", () => {
+    const table = normalizeGrants({ "user-a": "dev-a", "desktop-app": ["dev-shared"] });
+    expect(table["user-a"]).toEqual([]);
+    expect(resolveTenantRoute({
+      identity: { sub: "user-a", clientId: "desktop-app" },
+      tenantGrants: table,
+      grantedSiteNames: ["dev-shared"],
+      sessions: [{ agentId: "dev-shared", sites: ["dev-shared"] }],
+    })).toMatchObject({ session: null, reason: "not_entitled" });
   });
 });
 

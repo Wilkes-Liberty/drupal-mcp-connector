@@ -96,6 +96,7 @@ import {
   promotionsRequired,
   resolveEligiblePromotion,
 } from "../policy-promotion.js";
+import { principalGrantKey, principalGrantRow } from "../grant-row.js";
 import { DIAGNOSTIC_TOOLS, resolveActor, resolveGrantedSites, resolvePolicy } from "../principal.js";
 import {
   attributedTenant,
@@ -298,7 +299,8 @@ export function selectTenantSession({
 }
 
 /**
- * Resolve tenant and target from server-owned grants. Caller `tenant` is a
+ * Resolve tenant and target from server-owned grants. The grant row is the
+ * inbound `sub` first, then the client id. Caller `tenant` is a
  * confirming hint inside the grant, never authority. When `tenantGrants` is
  * omitted, tenant is derived from the unique agent covering the site grant
  * (#242 / #232 compatibility).
@@ -321,10 +323,7 @@ export function resolveTenantRoute({
   sessions = [],
 } = {}) {
   if (tenantGrants) {
-    const listed = identity?.clientId
-      ? new Map(Object.entries(tenantGrants)).get(identity.clientId)
-      : undefined;
-    const grantedTenants = grantIds(listed);
+    const grantedTenants = grantIds(principalGrantRow(tenantGrants, identity));
     if (!grantedTenants.length) {
       return {
         session: null, tenant: null, target: targetName, source: "grant", reason: "not_entitled",
@@ -602,11 +601,20 @@ function grantIds(values) {
   )];
 }
 
-function normalizeGrants(grants) {
+/**
+ * Normalize a site or tenant grant table. Comment keys are dropped; a row
+ * that is not a list becomes an empty grant (a denial).
+ *
+ * @param {object|null} grants
+ * @returns {object|null}
+ */
+export function normalizeGrants(grants) {
   if (!grants || typeof grants !== "object" || Array.isArray(grants)) return null;
   const entries = Object.entries(grants)
-    .filter(([clientId, sites]) => !clientId.startsWith("_") && Array.isArray(sites))
-    .map(([clientId, sites]) => [clientId, grantIds(sites)]);
+    .filter(([key]) => !key.startsWith("_"))
+    // A row that is not a list denies rather than disappearing (and letting
+    // the same token fall back to a broader client row).
+    .map(([key, sites]) => [key, Array.isArray(sites) ? grantIds(sites) : []]);
   return entries.length ? Object.fromEntries(entries) : null;
 }
 
@@ -650,9 +658,11 @@ function byteLength(value) {
  * @param {object} options
  * @param {{issuer: string, audience: string}} options.auth Inbound
  *   resource-server config (`resolveInboundAuthConfig` shape). Mandatory.
- * @param {object} options.grants Non-empty client-id → site-name grant table.
- * @param {object|null} [options.tenantGrants] Optional client-id → tenant
- *   agent-id table. When present, tenant routing is grant-authoritative.
+ * @param {object} options.grants Non-empty site-name grant table keyed by
+ *   inbound `sub` or client id (`sub` row first).
+ * @param {object|null} [options.tenantGrants] Optional tenant agent-id table
+ *   keyed by inbound `sub` or client id (`sub` row first). When present,
+ *   tenant routing is grant-authoritative.
  * @param {object|null} [options.actors] Optional principal → Drupal actor
  *   table (`sub` / `azp` → `{ uuid, delegators? }`). When present, write-like
  *   tools/call require a mapping.
@@ -915,6 +925,27 @@ export async function startEdge({
 
   /** clientId → { tenant, at }. Former principals see `offboarded`, not never-existed. */
   const tombstones = new Map();
+
+  /**
+   * Offboarded when the caller's own `sub` row was offboarded, or when the
+   * client row was offboarded and the caller has no live `sub` row of their
+   * own. Offboarding one person never locks out other users of a shared
+   * client, and an offboarded person cannot fall back to the client row.
+   *
+   * @param {object|null} identity
+   * @returns {boolean}
+   */
+  function isOffboarded(identity) {
+    const sub = typeof identity?.sub === "string" ? identity.sub : "";
+    if (sub && tombstones.has(sub)) return true;
+    const clientId = typeof identity?.clientId === "string" ? identity.clientId : "";
+    if (!clientId || !tombstones.has(clientId)) return false;
+    const ownRow = sub && (
+      (tenantGrantTable && Object.hasOwn(tenantGrantTable, sub))
+      || Object.hasOwn(grantTable, sub)
+    );
+    return !ownRow;
+  }
   if (typeof channelCredentials?.lookup !== "function") {
     throw new EdgeStartupError(
       "Relay edge requires an agent channel credential store; without one no "
@@ -1113,7 +1144,7 @@ export async function startEdge({
       );
     }
 
-    if (tombstones.has(identity.clientId)) {
+    if (isOffboarded(identity)) {
       refuse(403, "offboarded");
       return;
     }
@@ -1483,7 +1514,7 @@ export async function startEdge({
       return;
     }
     req.mcpIdentity = auth.identity;
-    if (tombstones.has(auth.identity.clientId)) {
+    if (isOffboarded(auth.identity)) {
       jsonResponse(res, 403, { error: "offboarded" });
       return;
     }
@@ -1555,7 +1586,7 @@ export async function startEdge({
       return;
     }
     req.mcpIdentity = authResult.identity;
-    if (tombstones.has(authResult.identity.clientId)) {
+    if (isOffboarded(authResult.identity)) {
       jsonResponse(res, 403, { error: "offboarded" });
       return;
     }
@@ -1666,23 +1697,22 @@ export async function startEdge({
    * @param {string} [params.tenant] Confirming hint only. Authority is the
    *   unique grant. A hint that does not match, or more than one grant,
    *   is `not_entitled`.
-   * @param {{clientId: string, sub?: string, jti?: string}} params.identity
+   * @param {{clientId?: string, sub?: string, jti?: string}} params.identity
    * @returns {Promise<{ok: true, export: object}|{ok: true, already: true}|{ok: false, reason: string}>}
    */
   async function offboardTenant({ tenant, identity } = {}) {
-    const clientId = typeof identity?.clientId === "string" ? identity.clientId.trim() : "";
-    if (!clientId) {
-      return { ok: false, reason: "not_entitled" };
-    }
-    if (tombstones.has(clientId)) {
+    if (isOffboarded(identity)) {
       return { ok: true, already: true };
+    }
+    // The row this caller routes by: their `sub` row, else the client row.
+    const grantKey = principalGrantKey(tenantGrantTable, identity);
+    if (!grantKey) {
+      return { ok: false, reason: "not_entitled" };
     }
     if (!evidenceLedger || !anchorClient) {
       return { ok: false, reason: "export_unavailable" };
     }
-    const granted = tenantGrantTable
-      ? grantIds(new Map(Object.entries(tenantGrantTable)).get(clientId))
-      : [];
+    const granted = grantIds(principalGrantRow(tenantGrantTable, identity));
     if (granted.length !== 1) {
       return { ok: false, reason: "not_entitled" };
     }
@@ -1749,7 +1779,7 @@ export async function startEdge({
       await rememberNow({
         tenant: tenantId,
         sub: identity.sub,
-        clientId,
+        clientId: identity.clientId,
         decisionId: randomUUID(),
         requestId: null,
         policyDigest: digest,
@@ -1758,7 +1788,7 @@ export async function startEdge({
       await rememberNow({
         tenant: tenantId,
         sub: identity.sub,
-        clientId,
+        clientId: identity.clientId,
         decisionId: randomUUID(),
         requestId: null,
         policyDigest: digest,
@@ -1785,9 +1815,9 @@ export async function startEdge({
       return { ok: false, reason: "export_unavailable" };
     }
 
-    if (tenantGrantTable) delete tenantGrantTable[clientId];
-    delete grantTable[clientId];
-    tombstones.set(clientId, { tenant: tenantId, at: now() });
+    delete tenantGrantTable[grantKey];
+    delete grantTable[grantKey];
+    tombstones.set(grantKey, { tenant: tenantId, at: now() });
     return { ok: true, export: snapshot };
   }
 
