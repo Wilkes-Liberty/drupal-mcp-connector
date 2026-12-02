@@ -471,7 +471,7 @@ export function readUsage({
   ledger = null,
 } = {}) {
   if (!ledger || typeof ledger.query !== "function") return READ_DENIED;
-  if (!isRecord(identity) || typeof identity.clientId !== "string" || !identity.clientId) {
+  if (!isRecord(identity) || (!nonEmpty(identity.sub) && !nonEmpty(identity.clientId))) {
     return READ_DENIED;
   }
   if (!isRecord(tenantGrants)) return READ_DENIED;
@@ -586,4 +586,8 @@ export function reconcileUsage(records, { dropped = 0 } = {}) {
   }
 
   return { findings, summary: Object.fromEntries(tally) };
+}
+
+function nonEmpty(value) {
+  return typeof value === "string" && value !== "";
 }

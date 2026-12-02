@@ -379,7 +379,7 @@ export function readEvidence({
   ledger = null,
 } = {}) {
   if (!ledger || typeof ledger.query !== "function") return READ_DENIED;
-  if (!isRecord(identity) || typeof identity.clientId !== "string" || !identity.clientId) {
+  if (!isRecord(identity) || (!nonEmpty(identity.sub) && !nonEmpty(identity.clientId))) {
     return READ_DENIED;
   }
   if (!isRecord(tenantGrants)) return READ_DENIED;
@@ -599,4 +599,8 @@ export function exportAssessor({
     throw new Error("Assessor export carried a forbidden key; the pack was not emitted.");
   }
   return pack;
+}
+
+function nonEmpty(value) {
+  return typeof value === "string" && value !== "";
 }

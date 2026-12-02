@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import {
   acceptAgentHello,
   boundSiteNames,
+  normalizeGrants,
   resolveTenantRoute,
   selectTenantSession,
   siteBindingKey,
@@ -207,6 +208,19 @@ describe("resolveTenantRoute by signed-in user", () => {
       tenantGrants,
       grantedSiteNames: [],
       sessions,
+    })).toMatchObject({ session: null, reason: "not_entitled" });
+  });
+});
+
+describe("malformed grant rows", () => {
+  it("treats a non-list sub row as a denial, not a fallback to the client row", () => {
+    const table = normalizeGrants({ "user-a": "dev-a", "desktop-app": ["dev-shared"] });
+    expect(table["user-a"]).toEqual([]);
+    expect(resolveTenantRoute({
+      identity: { sub: "user-a", clientId: "desktop-app" },
+      tenantGrants: table,
+      grantedSiteNames: ["dev-shared"],
+      sessions: [{ agentId: "dev-shared", sites: ["dev-shared"] }],
     })).toMatchObject({ session: null, reason: "not_entitled" });
   });
 });

@@ -14,10 +14,26 @@
  * @returns {unknown}
  */
 export function principalGrantRow(table, identity) {
-  const lookup = new Map(
-    Object.entries(table).filter(([key]) => !key.startsWith("_")),
-  );
-  if (identity?.sub && lookup.has(identity.sub)) return lookup.get(identity.sub);
-  if (identity?.clientId && lookup.has(identity.clientId)) return lookup.get(identity.clientId);
-  return undefined;
+  const key = principalGrantKey(table, identity);
+  return key === null ? undefined : new Map(Object.entries(table)).get(key);
+}
+
+/**
+ * The key of the row `principalGrantRow` would use: the inbound `sub` when
+ * the table has a row for it, else the client id, else null.
+ *
+ * @param {object|null} table
+ * @param {object|null} identity
+ * @returns {string|null}
+ */
+export function principalGrantKey(table, identity) {
+  if (!table || typeof table !== "object" || Array.isArray(table)) return null;
+  const keys = new Set(Object.keys(table).filter((key) => !key.startsWith("_")));
+  if (typeof identity?.sub === "string" && identity.sub && keys.has(identity.sub)) {
+    return identity.sub;
+  }
+  if (typeof identity?.clientId === "string" && identity.clientId && keys.has(identity.clientId)) {
+    return identity.clientId;
+  }
+  return null;
 }

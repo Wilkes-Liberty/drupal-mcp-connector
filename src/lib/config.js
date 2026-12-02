@@ -271,8 +271,10 @@ export function getInboundGrants() {
   const grants = loadConfig().auth?.grants;
   if (!grants || typeof grants !== "object" || Array.isArray(grants)) return null;
   const entries = Object.entries(grants)
-    .filter(([clientId, sites]) => !clientId.startsWith("_") && Array.isArray(sites))
-    .map(([clientId, sites]) => [clientId, sites.map(String)]);
+    .filter(([key]) => !key.startsWith("_"))
+    // A row that is not a list denies, so a typo cannot fall back to a
+    // broader client row for the same token.
+    .map(([key, sites]) => [key, Array.isArray(sites) ? sites.map(String) : []]);
   return entries.length ? Object.fromEntries(entries) : null;
 }
 
@@ -286,12 +288,14 @@ export function getInboundTenantGrants() {
   const grants = loadConfig().auth?.tenantGrants;
   if (!grants || typeof grants !== "object" || Array.isArray(grants)) return null;
   const entries = Object.entries(grants)
-    .filter(([clientId, tenants]) => !clientId.startsWith("_") && Array.isArray(tenants))
-    .map(([clientId, tenants]) => [
-      clientId,
-      [...new Set(
-        tenants.map((id) => String(id).trim()).filter((id) => id && !id.startsWith("_")),
-      )],
+    .filter(([key]) => !key.startsWith("_"))
+    .map(([key, tenants]) => [
+      key,
+      Array.isArray(tenants)
+        ? [...new Set(
+          tenants.map((id) => String(id).trim()).filter((id) => id && !id.startsWith("_")),
+        )]
+        : [],
     ]);
   return entries.length ? Object.fromEntries(entries) : null;
 }
