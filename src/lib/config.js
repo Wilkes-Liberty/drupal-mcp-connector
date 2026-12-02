@@ -148,32 +148,68 @@ let _config = null;
 // ---------------------------------------------------------------------------
 
 /**
+ * Single-site config built from environment variables, for running the
+ * connector or relay agent where mounting a config file is awkward
+ * (containers, hosted dev platforms, CI). `DRUPAL_SITE_NAME` names the site
+ * (default `default`); a relay edge binds agents by site name, so each
+ * agent behind one edge needs its own. With `DRUPAL_OAUTH_CLIENT_ID` the site
+ * uses OAuth client credentials, the secret read from
+ * `DRUPAL_OAUTH_CLIENT_SECRET` at token time.
+ *
+ * @param {Record<string, string|undefined>} env
+ * @returns {object}
+ */
+export function configFromEnvironment(env) {
+  const name = (env.DRUPAL_SITE_NAME || "").trim() || "default";
+  const site = {
+    baseUrl:         env.DRUPAL_BASE_URL      || "",
+    apiToken:        env.DRUPAL_API_TOKEN     || "",
+    username:        env.DRUPAL_USERNAME       || "",
+    password:        env.DRUPAL_PASSWORD       || "",
+    graphqlEndpoint: env.DRUPAL_GRAPHQL_ENDPOINT || "/graphql",
+  };
+  const clientId = (env.DRUPAL_OAUTH_CLIENT_ID || "").trim();
+  if (clientId) {
+    const scopes = (env.DRUPAL_OAUTH_SCOPES || "mcp_read")
+      .split(/[\s,]+/)
+      .map((scope) => scope.trim())
+      .filter(Boolean);
+    site.oauth = {
+      tokenUrl: (env.DRUPAL_OAUTH_TOKEN_URL || "").trim() || "/oauth/token",
+      clientId,
+      clientSecretEnv: "DRUPAL_OAUTH_CLIENT_SECRET",
+      scopes,
+      grant: "client_credentials",
+    };
+  }
+  return { defaultSite: name, sites: { [name]: site } };
+}
+
+/**
  * Load and validate the connector config, caching the result for the process
- * lifetime. Reads config/config.json when present; otherwise falls back to a
- * single-site config built from environment variables.
+ * lifetime. Reads `MCP_CONFIG_FILE` when set (and fails if it cannot), else
+ * config/config.json when present; otherwise falls back to a single-site
+ * config built from environment variables (`configFromEnvironment`).
  * @returns {object} The parsed, validated config object.
  * @throws {Error|SecurityError} if validation fails (see validateConfig).
  */
 export function loadConfig() {
   if (_config) return _config;
 
-  // Config file takes priority; env vars are the single-site fallback.
-  try {
-    const configPath = resolve(process.cwd(), "config", "config.json");
-    _config = JSON.parse(readFileSync(configPath, "utf8"));
-  } catch {
-    _config = {
-      defaultSite: "default",
-      sites: {
-        default: {
-          baseUrl:         process.env.DRUPAL_BASE_URL      || "",
-          apiToken:        process.env.DRUPAL_API_TOKEN     || "",
-          username:        process.env.DRUPAL_USERNAME       || "",
-          password:        process.env.DRUPAL_PASSWORD       || "",
-          graphqlEndpoint: process.env.DRUPAL_GRAPHQL_ENDPOINT || "/graphql",
-        },
-      },
-    };
+  // An explicit MCP_CONFIG_FILE must load; it never falls back to env vars.
+  // Otherwise config/config.json takes priority and env vars are the
+  // single-site fallback.
+  const explicitPath = process.env.MCP_CONFIG_FILE;
+  if (explicitPath) {
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- MCP_CONFIG_FILE is operator-set process environment, not request input
+    _config = JSON.parse(readFileSync(resolve(process.cwd(), explicitPath), "utf8"));
+  } else {
+    try {
+      const configPath = resolve(process.cwd(), "config", "config.json");
+      _config = JSON.parse(readFileSync(configPath, "utf8"));
+    } catch {
+      _config = configFromEnvironment(process.env);
+    }
   }
 
   validateConfig(_config);

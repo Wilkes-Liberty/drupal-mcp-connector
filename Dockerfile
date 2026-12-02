@@ -26,6 +26,8 @@ RUN npm ci --omit=dev && npm cache clean --force
 # Application source + example config (real config.json is mounted at runtime).
 COPY src ./src
 COPY config/config.example.json ./config/config.example.json
+# Entry points other than the server (relay agent and edge, verify, doctor).
+COPY bin/*.js ./bin/
 
 # Run as the built-in unprivileged user.
 USER node

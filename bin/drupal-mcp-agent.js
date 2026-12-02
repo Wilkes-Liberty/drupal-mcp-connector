@@ -17,6 +17,15 @@
  *   MCP_EDGE_ALLOW_TCP    "1" permits a plain TCP channel to loopback only
  *                         (dev). The default channel is TLS.
  *
+ * Site configuration (the site this agent serves, and its credentials):
+ *   MCP_CONFIG_FILE       Config file at any path. Must load when set.
+ *   (otherwise)           config/config.json in the working directory, or the
+ *                         single-site environment fallback: DRUPAL_BASE_URL,
+ *                         DRUPAL_SITE_NAME (unique per agent behind one edge),
+ *                         DRUPAL_OAUTH_CLIENT_ID, DRUPAL_OAUTH_CLIENT_SECRET,
+ *                         DRUPAL_OAUTH_SCOPES, DRUPAL_OAUTH_TOKEN_URL.
+ *   See docs/relay-agent.md for running it in any environment.
+ *
  * On a lost channel the process exits non-zero — fail loudly and let the
  * supervisor restart it rather than idling disconnected.
  */

@@ -147,3 +147,79 @@ describe("assertSecureAuth", () => {
     })).toThrow(/oauth block has no clientId/);
   });
 });
+
+describe("configFromEnvironment", () => {
+  it("keeps the single default site when no name or OAuth is set", async () => {
+    const { configFromEnvironment } = await import("../../src/lib/config.js");
+    const cfg = configFromEnvironment({ DRUPAL_BASE_URL: "https://dev.example.test" });
+    expect(cfg.defaultSite).toBe("default");
+    expect(Object.keys(cfg.sites)).toEqual(["default"]);
+    expect(cfg.sites.default.oauth).toBeUndefined();
+  });
+
+  it("names the site so agents behind one edge do not collide", async () => {
+    const { configFromEnvironment } = await import("../../src/lib/config.js");
+    const cfg = configFromEnvironment({
+      DRUPAL_SITE_NAME: " dev-alice ",
+      DRUPAL_BASE_URL: "https://dev.example.test",
+    });
+    expect(cfg.defaultSite).toBe("dev-alice");
+    expect(Object.keys(cfg.sites)).toEqual(["dev-alice"]);
+  });
+
+  it("builds OAuth client credentials without putting the secret in config", async () => {
+    const { configFromEnvironment } = await import("../../src/lib/config.js");
+    const cfg = configFromEnvironment({
+      DRUPAL_BASE_URL: "https://dev.example.test",
+      DRUPAL_OAUTH_CLIENT_ID: "dev-agent",
+      DRUPAL_OAUTH_CLIENT_SECRET: "not-copied",
+      DRUPAL_OAUTH_SCOPES: "mcp_read, mcp_write mcp_config",
+    });
+    expect(cfg.sites.default.oauth).toEqual({
+      tokenUrl: "/oauth/token",
+      clientId: "dev-agent",
+      clientSecretEnv: "DRUPAL_OAUTH_CLIENT_SECRET",
+      scopes: ["mcp_read", "mcp_write", "mcp_config"],
+      grant: "client_credentials",
+    });
+    expect(JSON.stringify(cfg)).not.toContain("not-copied");
+  });
+});
+
+describe("MCP_CONFIG_FILE", () => {
+  it("fails loudly instead of falling back when the named file is missing", async () => {
+    const { vi } = await import("vitest");
+    vi.resetModules();
+    vi.stubEnv("MCP_CONFIG_FILE", "/nonexistent/drupal-mcp-config.json");
+    vi.stubEnv("DRUPAL_BASE_URL", "https://dev.example.test");
+    try {
+      const fresh = await import("../../src/lib/config.js");
+      expect(() => fresh.loadConfig()).toThrow(/ENOENT/);
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  });
+
+  it("loads the named file from any path", async () => {
+    const { vi } = await import("vitest");
+    const { mkdtempSync, writeFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const { tmpdir } = await import("node:os");
+    const dir = mkdtempSync(join(tmpdir(), "mcp-config-"));
+    const file = join(dir, "agent.json");
+    writeFileSync(file, JSON.stringify({
+      defaultSite: "dev-bob",
+      sites: { "dev-bob": { baseUrl: "https://dev-bob.example.test", apiToken: "t" } },
+    }));
+    vi.resetModules();
+    vi.stubEnv("MCP_CONFIG_FILE", file);
+    try {
+      const fresh = await import("../../src/lib/config.js");
+      expect(Object.keys(fresh.loadConfig().sites)).toEqual(["dev-bob"]);
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  });
+});
