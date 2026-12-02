@@ -77,6 +77,13 @@ describe("usagePrincipalKey / attributedTenant", () => {
     expect(attributedTenant({ clientId: "client-a", tenant: "tenant-b" }, TENANT_GRANTS))
       .toBe("tenant-a");
   });
+
+  it("attributes by the signed-in user before the shared client", () => {
+    const grants = { "user-a": ["tenant-a"], "user-b": ["tenant-b"] };
+    expect(attributedTenant({ sub: "user-a", clientId: "desktop-app" }, grants)).toBe("tenant-a");
+    expect(attributedTenant({ sub: "user-b", clientId: "desktop-app" }, grants)).toBe("tenant-b");
+    expect(attributedTenant({ sub: "user-c", clientId: "desktop-app" }, grants)).toBeNull();
+  });
 });
 
 describe("normalizeQuotas", () => {
@@ -383,6 +390,21 @@ describe("readUsage (cross-tenant visibility)", () => {
     expect(readUsage({
       identity: { clientId: "client-x", sub: "sub-x" },
       tenantGrants: TENANT_GRANTS,
+      ledger,
+    })).toEqual({ ok: false, reason: "not_entitled" });
+  });
+
+  it("lets two users of one client read only their own partition", () => {
+    const ledger = seeded();
+    const grants = { "user-a": ["tenant-a"], "user-b": ["tenant-b"] };
+    const asA = readUsage({ identity: { clientId: "desktop-app", sub: "user-a" }, tenantGrants: grants, ledger });
+    expect(asA.ok).toBe(true);
+    expect(asA.tenant).toBe("tenant-a");
+    expect(asA.records.every((record) => record.tenant === "tenant-a")).toBe(true);
+    expect(readUsage({
+      identity: { clientId: "desktop-app", sub: "user-a" },
+      tenantGrants: grants,
+      tenant: "tenant-b",
       ledger,
     })).toEqual({ ok: false, reason: "not_entitled" });
   });

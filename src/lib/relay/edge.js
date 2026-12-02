@@ -96,6 +96,7 @@ import {
   promotionsRequired,
   resolveEligiblePromotion,
 } from "../policy-promotion.js";
+import { principalGrantRow } from "../grant-row.js";
 import { DIAGNOSTIC_TOOLS, resolveActor, resolveGrantedSites, resolvePolicy } from "../principal.js";
 import {
   attributedTenant,
@@ -298,7 +299,8 @@ export function selectTenantSession({
 }
 
 /**
- * Resolve tenant and target from server-owned grants. Caller `tenant` is a
+ * Resolve tenant and target from server-owned grants. The grant row is the
+ * inbound `sub` first, then the client id. Caller `tenant` is a
  * confirming hint inside the grant, never authority. When `tenantGrants` is
  * omitted, tenant is derived from the unique agent covering the site grant
  * (#242 / #232 compatibility).
@@ -321,10 +323,7 @@ export function resolveTenantRoute({
   sessions = [],
 } = {}) {
   if (tenantGrants) {
-    const listed = identity?.clientId
-      ? new Map(Object.entries(tenantGrants)).get(identity.clientId)
-      : undefined;
-    const grantedTenants = grantIds(listed);
+    const grantedTenants = grantIds(principalGrantRow(tenantGrants, identity));
     if (!grantedTenants.length) {
       return {
         session: null, tenant: null, target: targetName, source: "grant", reason: "not_entitled",
@@ -650,9 +649,11 @@ function byteLength(value) {
  * @param {object} options
  * @param {{issuer: string, audience: string}} options.auth Inbound
  *   resource-server config (`resolveInboundAuthConfig` shape). Mandatory.
- * @param {object} options.grants Non-empty client-id → site-name grant table.
- * @param {object|null} [options.tenantGrants] Optional client-id → tenant
- *   agent-id table. When present, tenant routing is grant-authoritative.
+ * @param {object} options.grants Non-empty site-name grant table keyed by
+ *   inbound `sub` or client id (`sub` row first).
+ * @param {object|null} [options.tenantGrants] Optional tenant agent-id table
+ *   keyed by inbound `sub` or client id (`sub` row first). When present,
+ *   tenant routing is grant-authoritative.
  * @param {object|null} [options.actors] Optional principal → Drupal actor
  *   table (`sub` / `azp` → `{ uuid, delegators? }`). When present, write-like
  *   tools/call require a mapping.

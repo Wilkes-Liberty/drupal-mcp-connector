@@ -13,6 +13,7 @@
 
 import { digestPayload } from "./contracts/types.js";
 import { loadPinnedPublicKey, verifyInclusion } from "./anchor.js";
+import { principalGrantRow } from "./grant-row.js";
 import { POLICY_DIGEST } from "./policy-promotion.js";
 
 /** Explicit absences are identifiers, not missing fields. */
@@ -382,7 +383,7 @@ export function readEvidence({
     return READ_DENIED;
   }
   if (!isRecord(tenantGrants)) return READ_DENIED;
-  const granted = grantIds(new Map(Object.entries(tenantGrants)).get(identity.clientId));
+  const granted = grantIds(principalGrantRow(tenantGrants, identity));
   if (!granted.length) return READ_DENIED;
   const hint = typeof tenant === "string" && tenant.trim() ? tenant.trim() : null;
   if (hint && !granted.includes(hint)) return READ_DENIED;

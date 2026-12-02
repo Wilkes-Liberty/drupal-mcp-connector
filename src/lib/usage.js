@@ -17,6 +17,7 @@
  */
 
 import { randomUUID } from "node:crypto";
+import { principalGrantRow } from "./grant-row.js";
 import { createRateLimiter } from "./rate-limit.js";
 
 /** Record phases. A denied decision never has a receipt. */
@@ -88,9 +89,7 @@ export function usagePrincipalKey(identity) {
  */
 export function attributedTenant(identity, tenantGrants) {
   if (!isRecord(identity) || !isRecord(tenantGrants)) return null;
-  const clientId = typeof identity.clientId === "string" ? identity.clientId : "";
-  if (!clientId) return null;
-  const granted = grantIds(new Map(Object.entries(tenantGrants)).get(clientId));
+  const granted = grantIds(principalGrantRow(tenantGrants, identity));
   return granted.length === 1 ? granted[0] : null;
 }
 
@@ -476,7 +475,7 @@ export function readUsage({
     return READ_DENIED;
   }
   if (!isRecord(tenantGrants)) return READ_DENIED;
-  const granted = grantIds(new Map(Object.entries(tenantGrants)).get(identity.clientId));
+  const granted = grantIds(principalGrantRow(tenantGrants, identity));
   if (!granted.length) return READ_DENIED;
   const hint = typeof tenant === "string" && tenant.trim() ? tenant.trim() : null;
   if (hint && !granted.includes(hint)) return READ_DENIED;
