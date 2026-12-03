@@ -157,6 +157,46 @@ describe("ledger, read, and assessor export", () => {
     })).toEqual({ ok: false, reason: "not_entitled" });
   });
 
+  it("routes colliding sub and client-id values to their own typed partitions", () => {
+    const keys = generateNotaryKeys();
+    const notary = createNotary(keys);
+    const ledger = createEvidenceLedger();
+    const digest = digestExecution(createExecutionChain(chain()));
+    ledger.record(chain(), notary.include(digest), keys.publicPin);
+    const grants = { "sub:shared-id": ["tenant-a"], "client:shared-id": ["tenant-b"] };
+
+    const asUser = readEvidence({
+      identity: { clientId: "desktop-app", sub: "shared-id" },
+      tenantGrants: grants,
+      ledger,
+    });
+    expect(asUser.ok).toBe(true);
+    expect(asUser.tenant).toBe("tenant-a");
+    expect(asUser.records).toHaveLength(1);
+
+    const asClient = readEvidence({
+      identity: { clientId: "shared-id", sub: "other-user" },
+      tenantGrants: grants,
+      ledger,
+    });
+    expect(asClient.ok).toBe(true);
+    expect(asClient.tenant).toBe("tenant-b");
+    expect(asClient.records).toEqual([]);
+    expect(readEvidence({
+      identity: { clientId: "shared-id", sub: "other-user" },
+      tenantGrants: grants,
+      tenant: "tenant-a",
+      ledger,
+    })).toEqual({ ok: false, reason: "not_entitled" });
+    expect(exportAssessor({
+      identity: { clientId: "shared-id", sub: "other-user" },
+      tenantGrants: grants,
+      tenant: "tenant-a",
+      ledger,
+      policyDigest: POLICY,
+    })).toEqual({ ok: false, reason: "not_entitled" });
+  });
+
   it("binds control mappings to the live digest and evidence, never passed", () => {
     const keys = generateNotaryKeys();
     const notary = createNotary(keys);

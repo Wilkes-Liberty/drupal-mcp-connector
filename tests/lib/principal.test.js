@@ -386,6 +386,23 @@ describe("resolveGrantedSiteNames", () => {
       .toEqual(["staging"]);
   });
 
+  it("does not give a client the sites of a user whose sub equals that client id", () => {
+    const grants = {
+      "sub:shared-id": ["staging"],
+      "client:shared-id": ["development"],
+    };
+    expect(resolveGrantedSiteNames(
+      identity({ sub: "other-user", clientId: "shared-id" }),
+      names,
+      grants,
+    )).toEqual(["development"]);
+    expect(resolveGrantedSiteNames(
+      identity({ sub: "shared-id", clientId: "desktop-app" }),
+      names,
+      grants,
+    )).toEqual(["staging"]);
+  });
+
   it("does not filter when there is no inbound principal", () => {
     expect(resolveGrantedSiteNames(null, names, null)).toEqual(names);
   });
@@ -785,6 +802,22 @@ describe("resolveActor (#247)", () => {
       actors: { " _comment": "lab" },
     })).toEqual({ actor: null, delegator: null, required: false, reason: null });
   });
+
+  it("does not give a client the actor of a user whose sub equals that client id", () => {
+    const other = "22222222-2222-4222-8222-222222222222";
+    const typed = {
+      "sub:shared-id": uuid,
+      "client:shared-id": other,
+    };
+    expect(resolveActor({
+      identity: identity({ sub: "shared-id", clientId: "desktop-app" }),
+      actors: typed,
+    })).toMatchObject({ actor: uuid, required: true });
+    expect(resolveActor({
+      identity: identity({ sub: "other-user", clientId: "shared-id" }),
+      actors: typed,
+    })).toMatchObject({ actor: other, required: true });
+  });
 });
 
 describe("resolvePolicy (#250)", () => {
@@ -835,6 +868,22 @@ describe("resolvePolicy (#250)", () => {
       identity: identity(),
       policies: { " _comment": "lab" },
     })).toEqual({ policy: null, required: false, reason: null });
+  });
+
+  it("does not give a client the policy of a user whose sub equals that client id", () => {
+    const other = "bb".repeat(32);
+    const typed = {
+      "sub:shared-id": digest,
+      "client:shared-id": other,
+    };
+    expect(resolvePolicy({
+      identity: identity({ sub: "shared-id", clientId: "desktop-app" }),
+      policies: typed,
+    })).toMatchObject({ policy: digest, required: true });
+    expect(resolvePolicy({
+      identity: identity({ sub: "other-user", clientId: "shared-id" }),
+      policies: typed,
+    })).toMatchObject({ policy: other, required: true });
   });
 });
 

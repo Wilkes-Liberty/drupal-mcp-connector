@@ -261,8 +261,9 @@ function grantNameList(values) {
 
 /**
  * Normalize `auth.actors` (principal key → Drupal user UUID).
- * Keys are inbound `sub` or `azp`/`clientId`. Values may be a UUID string
- * or `{ uuid, delegators?, revoked? }`. Comment keys are dropped.
+ * Keys are `sub:<value>`, `client:<value>`, or a bare inbound `sub` /
+ * `azp`/`clientId`. Values may be a UUID string or
+ * `{ uuid, delegators?, revoked? }`. Comment keys are dropped.
  *
  * @param {object|null} actors
  * @returns {object|null}
@@ -315,10 +316,7 @@ export function resolveActor({ identity = null, actors = null } = {}) {
       reason: hasKeys ? "not_entitled" : null,
     };
   }
-  const lookup = new Map(Object.entries(table));
-  const record = (identity?.sub && lookup.get(identity.sub))
-    || (identity?.clientId && lookup.get(identity.clientId))
-    || null;
+  const record = principalGrantRow(table, identity) ?? null;
   if (!record || record.revoked) {
     return { actor: null, delegator: null, required: true, reason: "not_entitled" };
   }
@@ -333,8 +331,9 @@ export function resolveActor({ identity = null, actors = null } = {}) {
 
 /**
  * Normalize `auth.policies` (principal key → SHA-256 digest).
- * Keys are inbound `sub` or `azp`/`clientId`. Values may be a digest string
- * or `{ digest, revoked? }`. Comment keys are dropped.
+ * Keys are `sub:<value>`, `client:<value>`, or a bare inbound `sub` /
+ * `azp`/`clientId`. Values may be a digest string or `{ digest, revoked? }`.
+ * Comment keys are dropped.
  *
  * @param {object|null} policies
  * @returns {object|null}
@@ -383,10 +382,7 @@ export function resolvePolicy({ identity = null, policies = null } = {}) {
       reason: hasKeys ? "not_entitled" : null,
     };
   }
-  const lookup = new Map(Object.entries(table));
-  const record = (identity?.sub && lookup.get(identity.sub))
-    || (identity?.clientId && lookup.get(identity.clientId))
-    || null;
+  const record = principalGrantRow(table, identity) ?? null;
   if (!record || record.revoked) {
     return { policy: null, required: true, reason: "not_entitled" };
   }

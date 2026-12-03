@@ -409,6 +409,33 @@ describe("readUsage (cross-tenant visibility)", () => {
     })).toEqual({ ok: false, reason: "not_entitled" });
   });
 
+  it("routes colliding sub and client-id values to their own typed partitions", () => {
+    const ledger = seeded();
+    const grants = { "sub:shared-id": ["tenant-a"], "client:shared-id": ["tenant-b"] };
+    const asUser = readUsage({
+      identity: { clientId: "desktop-app", sub: "shared-id" },
+      tenantGrants: grants,
+      ledger,
+    });
+    expect(asUser.ok).toBe(true);
+    expect(asUser.tenant).toBe("tenant-a");
+    expect(asUser.records.every((record) => record.tenant === "tenant-a")).toBe(true);
+    const asClient = readUsage({
+      identity: { clientId: "shared-id", sub: "other-user" },
+      tenantGrants: grants,
+      ledger,
+    });
+    expect(asClient.ok).toBe(true);
+    expect(asClient.tenant).toBe("tenant-b");
+    expect(asClient.records.every((record) => record.tenant === "tenant-b")).toBe(true);
+    expect(readUsage({
+      identity: { clientId: "shared-id", sub: "other-user" },
+      tenantGrants: grants,
+      tenant: "tenant-a",
+      ledger,
+    })).toEqual({ ok: false, reason: "not_entitled" });
+  });
+
   it("denies without a tenant grant table, a ledger, or a unique tenant", () => {
     const ledger = seeded();
     const identity = { clientId: "client-a", sub: "sub-a" };

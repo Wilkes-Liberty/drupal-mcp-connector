@@ -96,7 +96,7 @@ import {
   promotionsRequired,
   resolveEligiblePromotion,
 } from "../policy-promotion.js";
-import { principalGrantKey, principalGrantRow } from "../grant-row.js";
+import { assertGrantKeyKinds, principalGrantKey, principalGrantRow } from "../grant-row.js";
 import { DIAGNOSTIC_TOOLS, resolveActor, resolveGrantedSites, resolvePolicy } from "../principal.js";
 import {
   attributedTenant,
@@ -299,10 +299,11 @@ export function selectTenantSession({
 }
 
 /**
- * Resolve tenant and target from server-owned grants. The grant row is the
- * inbound `sub` first, then the client id. Caller `tenant` is a
- * confirming hint inside the grant, never authority. When `tenantGrants` is
- * omitted, tenant is derived from the unique agent covering the site grant
+ * Resolve tenant and target from server-owned grants. The grant row is a
+ * matching `sub:` key, else a matching `client:` key, else a bare inbound
+ * `sub`, else the client id. Caller `tenant` is a confirming hint inside
+ * the grant, never authority. When `tenantGrants` is omitted, tenant is
+ * derived from the unique agent covering the site grant
  * (#242 / #232 compatibility).
  *
  * @param {object} params
@@ -778,6 +779,14 @@ export async function startEdge({
   const policyTable = policies && typeof policies === "object" && !Array.isArray(policies)
     ? policies
     : null;
+  try {
+    assertGrantKeyKinds(grantTable, "auth.grants");
+    if (tenantGrantTable) assertGrantKeyKinds(tenantGrantTable, "auth.tenantGrants");
+    if (actorTable) assertGrantKeyKinds(actorTable, "auth.actors");
+    if (policyTable) assertGrantKeyKinds(policyTable, "auth.policies");
+  } catch (error) {
+    throw new EdgeStartupError(error instanceof Error ? error.message : String(error));
+  }
   const promotionTable = promotions && typeof promotions === "object" && !Array.isArray(promotions)
     ? promotions
     : null;

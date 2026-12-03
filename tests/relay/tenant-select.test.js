@@ -210,6 +210,29 @@ describe("resolveTenantRoute by signed-in user", () => {
       sessions,
     })).toMatchObject({ session: null, reason: "not_entitled" });
   });
+
+  it("routes colliding sub and client-id values to their own typed rows", () => {
+    const typed = {
+      "sub:shared-id": ["dev-alice"],
+      "client:shared-id": ["dev-bob"],
+    };
+    const asUser = resolveTenantRoute({
+      identity: { sub: "shared-id", clientId: "desktop-app" },
+      tenantGrants: typed,
+      grantedSiteNames: ["dev-alice"],
+      sessions,
+    });
+    expect(asUser.session).toBe(alice);
+    expect(asUser.tenant).toBe("dev-alice");
+    const asClient = resolveTenantRoute({
+      identity: { sub: "other-user", clientId: "shared-id" },
+      tenantGrants: typed,
+      grantedSiteNames: ["dev-bob"],
+      sessions,
+    });
+    expect(asClient.session).toBe(bob);
+    expect(asClient.tenant).toBe("dev-bob");
+  });
 });
 
 describe("malformed grant rows", () => {
