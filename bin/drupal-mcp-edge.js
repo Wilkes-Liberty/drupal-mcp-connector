@@ -51,12 +51,16 @@
  *                     Unset: nothing is recorded and /usage is 404. Set but
  *                     unreadable: fatal.
  *
- * Config: auth.grants (client id -> [site names]) is mandatory; the edge
- * refuses to start without it. Optional auth.tenantGrants (client id ->
- * [tenant agent ids]) makes tenant routing grant-authoritative. Optional
- * auth.actors (sub / azp -> Drupal user UUID) maps the inbound principal
- * to a Drupal actor for write-like tools. Optional auth.policies
- * (sub / azp -> SHA-256 digest) is the expected signed policy on the edge.
+ * Config: auth.grants (sub:<value> or client:<value> -> [site names]) is
+ * mandatory; the edge refuses to start without it. Optional
+ * auth.tenantGrants (sub:<value> or client:<value> -> [tenant agent ids])
+ * makes tenant routing grant-authoritative. Optional auth.actors
+ * (sub:<value> or client:<value> -> Drupal user UUID) maps the inbound
+ * principal to a Drupal actor for write-like tools. Optional auth.policies
+ * (sub:<value> or client:<value> -> SHA-256 digest) is the expected signed
+ * policy on the edge. Bare keys keep the older lookup and log a startup
+ * warning; mixing a typed key with a bare key of the same value refuses
+ * startup.
  * Optional auth.promotions (digest -> sealed document + two operator ids)
  * is the W&L-operated dual-control ledger; the edge fans eligible bundles
  * to the tenant agent and requires a matching local attestation. Optional
@@ -128,7 +132,7 @@ const grants = getInboundGrants();
 if (!grants) {
   fatal(
     "The relay edge refuses to start without a non-empty auth.grants table "
-    + "(client id -> [site names]).",
+    + "(sub:<value> or client:<value> -> [site names]).",
   );
 }
 

@@ -151,11 +151,14 @@ filtered by that principal (#178). A **built-in** tool without an explicit
 is fatal when any registered built-in tool is missing from the table or has
 empty `requiredScopes`. Module-owned tools (`drupal_module_*`) are the one
 exception: they are appended by the module-tool registry and gated by the
-`scope` their binding policy declares, not by a table row. `auth.grants` (optional) maps inbound `client_id` / `azp`
-to configured site names; when the map is present, unknown clients see no
-targets. When the map is omitted, a token with no `sites` / `mcp_sites`
-claim is entitled to no sites (DEV-848). Caller-supplied `site` /
-`environment` / `tenant` / `target` arguments cannot widen the grant.
+`scope` their binding policy declares, not by a table row. `auth.grants` (optional) maps inbound principals to configured site names
+with typed keys `sub:<value>` (signed-in user) and `client:<value>`
+(`client_id` / `azp`); a matching `sub:` row wins. Bare keys keep the
+older lookup and log a startup warning. When the map is present, unknown
+principals see no targets. When the map is omitted, a token with no
+`sites` / `mcp_sites` claim is entitled to no sites (DEV-848).
+Caller-supplied `site` / `environment` / `tenant` / `target` arguments
+cannot widen the grant.
 Stdio has no bearer authentication or revocation path. Loopback with no
 resource-server config stays the local operator. A loopback bind that sets
 `auth.issuer` or `auth.audience` without a complete resource server refuses

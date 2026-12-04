@@ -13,6 +13,7 @@ import { validateBaseUrl }               from "./validate.js";
 import { SecurityError }                 from "./security.js";
 import { getAccessToken }                from "./oauth.js";
 import { getPkceToken, validatePkceConfig } from "./pkce-login.js";
+import { assertGrantKeyKinds, warnUntypedGrantKeys } from "./grant-row.js";
 
 function validateSitePkce(site) {
   if (!site.pkce) return;
@@ -252,6 +253,34 @@ function validateConfig(cfg) {
       );
     }
   }
+
+  validateAuthGrantKeyKinds(cfg.auth);
+}
+
+const GRANT_KIND_TABLES = Object.freeze(["grants", "tenantGrants", "actors", "policies"]);
+
+/**
+ * Typed `sub:` / `client:` keys cannot share a table with a bare key of
+ * the same value. Untyped keys still work and log one warning per table.
+ *
+ * @param {object|null|undefined} auth
+ * @returns {void}
+ * @throws {Error} when a table mixes a typed key with a bare key of the same value.
+ */
+function validateAuthGrantKeyKinds(auth) {
+  if (!auth || typeof auth !== "object" || Array.isArray(auth)) return;
+  const tables = new Map(Object.entries(auth));
+  for (const name of GRANT_KIND_TABLES) {
+    const table = tables.get(name);
+    if (!table || typeof table !== "object" || Array.isArray(table)) continue;
+    const path = `auth.${name}`;
+    try {
+      assertGrantKeyKinds(table, path);
+    } catch (error) {
+      throw new Error(`Config error: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    warnUntypedGrantKeys(table, path);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -297,7 +326,8 @@ export function getDefaultSiteName() {
 }
 
 /**
- * Server-resolved inbound site grants keyed by OAuth client id.
+ * Server-resolved inbound site grants keyed by `sub:<value>`,
+ * `client:<value>`, or a bare OAuth `sub` / client id.
  * A missing or empty map means "no grant table": JWT principals then use a
  * `sites` claim if present, otherwise no sites (DEV-848). A present map is
  * fail-closed: unknown clients receive no sites. Local operators are unchanged.
@@ -315,7 +345,8 @@ export function getInboundGrants() {
 }
 
 /**
- * Server-resolved inbound tenant grants keyed by OAuth client id.
+ * Server-resolved inbound tenant grants keyed by `sub:<value>`,
+ * `client:<value>`, or a bare OAuth `sub` / client id.
  * When present, the edge routes by tenant agent id, never by caller input.
  * A missing or empty map means tenant is derived from site grants (compat).
  * @returns {object|null}
@@ -337,7 +368,8 @@ export function getInboundTenantGrants() {
 }
 
 /**
- * Server-resolved inbound actor map keyed by OAuth `sub` or client id.
+ * Server-resolved inbound actor map keyed by `sub:<value>`, `client:<value>`,
+ * or a bare OAuth `sub` / client id.
  * When present, write-like tools require a mapped Drupal user UUID.
  * @returns {object|null}
  */
@@ -351,7 +383,8 @@ export function getInboundActors() {
 }
 
 /**
- * Server-resolved inbound policy map keyed by OAuth `sub` or client id.
+ * Server-resolved inbound policy map keyed by `sub:<value>`, `client:<value>`,
+ * or a bare OAuth `sub` / client id.
  * When present, non-diagnostic tools/call require a mapped SHA-256 digest.
  * @returns {object|null}
  */

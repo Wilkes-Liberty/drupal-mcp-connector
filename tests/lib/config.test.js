@@ -186,6 +186,68 @@ describe("configFromEnvironment", () => {
   });
 });
 
+describe("typed grant keys (DEV-1535)", () => {
+  async function loadWithAuth(auth) {
+    const { vi } = await import("vitest");
+    const { mkdtempSync, writeFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const { tmpdir } = await import("node:os");
+    const dir = mkdtempSync(join(tmpdir(), "mcp-config-"));
+    const file = join(dir, "agent.json");
+    writeFileSync(file, JSON.stringify({
+      defaultSite: "dev",
+      sites: { dev: { baseUrl: "https://dev.example.test", apiToken: "t" } },
+      auth,
+    }));
+    vi.resetModules();
+    vi.stubEnv("MCP_CONFIG_FILE", file);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const fresh = await import("../../src/lib/config.js");
+      return { loadConfig: fresh.loadConfig, warn };
+    } catch (error) {
+      warn.mockRestore();
+      vi.unstubAllEnvs();
+      vi.resetModules();
+      throw error;
+    }
+  }
+
+  afterEach(async () => {
+    const { vi } = await import("vitest");
+    vi.unstubAllEnvs();
+    vi.resetModules();
+    vi.restoreAllMocks();
+  });
+
+  it("warns once per table that still uses untyped keys", async () => {
+    const { loadConfig, warn } = await loadWithAuth({
+      grants: { "content-agent": ["dev"] },
+      tenantGrants: { "content-agent": ["tenant-a"] },
+    });
+    loadConfig();
+    const messages = warn.mock.calls.map((call) => call[0]);
+    expect(messages.filter((line) => String(line).includes("auth.grants uses untyped keys"))).toHaveLength(1);
+    expect(messages.filter((line) => String(line).includes("auth.tenantGrants uses untyped keys"))).toHaveLength(1);
+    expect(messages.some((line) => String(line).includes('"content-agent"'))).toBe(true);
+  });
+
+  it("refuses to start when a typed key and a bare key share a value", async () => {
+    const { loadConfig } = await loadWithAuth({
+      grants: { "sub:alice": ["dev"], alice: ["dev"] },
+    });
+    expect(() => loadConfig()).toThrow(/Config error: auth\.grants has both a typed key and a bare key for "alice"/);
+  });
+
+  it("loads typed-only tables without a warning", async () => {
+    const { loadConfig, warn } = await loadWithAuth({
+      grants: { "sub:alice": ["dev"], "client:content-agent": ["dev"] },
+    });
+    expect(loadConfig().auth.grants["client:content-agent"]).toEqual(["dev"]);
+    expect(warn.mock.calls.some((call) => String(call[0]).includes("untyped keys"))).toBe(false);
+  });
+});
+
 describe("MCP_CONFIG_FILE", () => {
   it("fails loudly instead of falling back when the named file is missing", async () => {
     const { vi } = await import("vitest");

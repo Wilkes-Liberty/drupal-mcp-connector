@@ -417,8 +417,8 @@ function formatWizardReport(result, selected) {
   if (answers.drupalUrl) lines.push(`drupal_url=${answers.drupalUrl}`);
   lines.push("", "Allowlist hints (already in this package):");
   lines.push(`  MCP_CLIENT_ID / X-MCP-Client log label: ${answers.clientId}`);
-  lines.push("  inbound HTTPS auth.grants (config.json) — client id → site names:");
-  lines.push(`    ${JSON.stringify({ [answers.clientId]: answers.grantSites })}`);
+  lines.push("  inbound HTTPS auth.grants (config.json) — client:<id> or sub:<user> → site names:");
+  lines.push(`    ${JSON.stringify({ [`client:${answers.clientId}`]: answers.grantSites })}`);
   lines.push("  MCP_CLIENT_ID is not an access grant. See config/config.example.json and docs/integration-contract.md.");
   if (answers.auth === "oauth") {
     lines.push("  OAuth client secret stays in clientSecretEnv / a secrets manager — never in mcp.json.");

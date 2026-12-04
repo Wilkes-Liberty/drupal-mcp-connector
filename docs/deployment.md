@@ -151,26 +151,30 @@ and `MCP_ALLOW_UNAUTHENTICATED` are not read. Startup refuses without all of:
 - `auth.issuer` + `auth.audience` (an HTTPS resource identifier) and RFC 7662
   introspection (`auth.introspectionUrl` plus client credentials), at any bind
   host including loopback;
-- a non-empty `auth.grants` table (`sub` or client id → site names; a `sub`
-  row is used before the client id row, as for `auth.actors`). A JWT principal
-  with no grant entry and no `sites` claim is entitled to no sites on every
-  surface (DEV-848); the edge additionally refuses to start without the table;
-- optional `auth.tenantGrants` (`sub` or client id → tenant agent ids). When
-  present, tenant routing is token-resolved: the caller's `sub` row, or else
-  the JWT `azp` row, selects the tenant. A `sub` row lets one shared client
-  (for example a desktop app many people sign in through) send each person
-  to their own agent, and only theirs. Caller
-  `tenant` / `site` arguments are hints inside that grant, and a hint for
-  another tenant is `not_entitled` with no fan-down. Omit the table to keep
-  the single-agent site-derived path;
-- optional `auth.actors` (`sub` or client id → `{ uuid, delegators? }`). When
+- a non-empty `auth.grants` table (`sub:<value>` or `client:<value>` → site
+  names; a matching `sub:` row is used before a matching `client:` row, as
+  for `auth.actors`). Bare keys keep the older lookup and log a startup
+  warning. Mixing a typed key with a bare key of the same value refuses
+  startup. A JWT principal with no grant entry and no `sites` claim is
+  entitled to no sites on every surface (DEV-848); the edge additionally
+  refuses to start without the table;
+- optional `auth.tenantGrants` (`sub:<value>` or `client:<value>` → tenant
+  agent ids). When present, tenant routing is token-resolved: the caller's
+  `sub:` row, or else the `client:` / JWT `azp` row, selects the tenant. A
+  `sub:` row lets one shared client (for example a desktop app many people
+  sign in through) send each person to their own agent, and only theirs.
+  Typed keys mean a client whose id equals another user's `sub` cannot
+  receive that user's tenant. Caller `tenant` / `site` arguments are hints
+  inside that grant, and a hint for another tenant is `not_entitled` with
+  no fan-down. Omit the table to keep the single-agent site-derived path;
+- optional `auth.actors` (`sub:<value>` or `client:<value>` → `{ uuid, delegators? }`). When
   present, write-like `tools/call` requires a mapped Drupal user UUID. The
   granted actor is stamped on `identity.actor`; JWT `act.sub` is a confirming
   hint inside `delegators` and becomes `identity.delegator`. Caller `actor` /
   `delegator` arguments and spoofable identity headers are never authority.
   Unmapped or disallowed-delegation writes are `not_entitled` with no
   fan-down. Omit to keep writes on the site OAuth consumer's owner account;
-- optional `auth.policies` (`sub` or client id → SHA-256 digest). When
+- optional `auth.policies` (`sub:<value>` or `client:<value>` → SHA-256 digest). When
   present, non-diagnostic `tools/call` requires a mapped digest. The
   granted digest is stamped on `identity.policy` and
   `correlation.policyDigest`. Caller `policy` / `digest` arguments are

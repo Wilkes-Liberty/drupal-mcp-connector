@@ -56,7 +56,7 @@ function tempConfigDir(config) {
 }
 
 const SITES = { staging: { baseUrl: "https://drupal.example/" } };
-const GRANTS = { "client-a": ["staging"] };
+const GRANTS = { "client:client-a": ["staging"] };
 const AUTH = {
   issuer: "https://idp.invalid",
   audience: "https://edge.invalid/mcp",
@@ -147,7 +147,9 @@ describe("drupal-mcp-edge spawn-level denies", () => {
     });
     expect(result.code).toBe(1);
     expect(result.stderr).toMatch(/metadata not found|discovery/i);
-    expect(result.stderr).not.toMatch(/grant|channel credential|requires TLS/i);
+    expect(result.stderr).not.toMatch(
+      /refuses to start without a non-empty auth\.grants|channel credential|requires TLS/i,
+    );
   });
 });
 

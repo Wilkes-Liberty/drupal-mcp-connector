@@ -2154,6 +2154,49 @@ describe("attributable usage, quotas, and abuse signals (#256)", () => {
     expect(JSON.parse(locked.body)).toEqual({ error: "abuse_locked", scope: "abuse" });
   });
 
+  it("routes colliding sub and client-id values to their own rows and usage partitions", async () => {
+    const usage = createUsageLedger();
+    const shared = "shared-id";
+    const harness = await startTwoTenantHarness({
+      grants: {
+        [`sub:${shared}`]: ["tenant-alpha"],
+        [`client:${shared}`]: ["tenant-beta"],
+      },
+      tenantGrants: {
+        [`sub:${shared}`]: ["tenant-a"],
+        [`client:${shared}`]: ["tenant-b"],
+      },
+      usage,
+    });
+    await connectRawAgent({ port: harness.edge.agentPort, token: harness.tokenA });
+    await connectRawAgent({ port: harness.edge.agentPort, token: harness.tokenB });
+    const asUser = await issuer.signToken({ clientId: "desktop-app", sub: shared });
+    const asClient = await issuer.signToken({ clientId: shared, sub: "other-user" });
+
+    expect((await modernCall(harness.edge.northboundUrl, asUser, {
+      name: "drupal_list_nodes", args: { site: "tenant-alpha" },
+    })).status).toBe(200);
+    expect((await modernCall(harness.edge.northboundUrl, asUser, {
+      name: "drupal_list_nodes", args: { site: "tenant-beta" },
+    })).status).toBe(403);
+    expect((await modernCall(harness.edge.northboundUrl, asClient, {
+      name: "drupal_list_nodes", args: { site: "tenant-beta" },
+    })).status).toBe(200);
+    expect((await modernCall(harness.edge.northboundUrl, asClient, {
+      name: "drupal_list_nodes", args: { site: "tenant-alpha" },
+    })).status).toBe(403);
+    await settle();
+
+    const userUsage = JSON.parse((await usageGet(harness.edge.northboundUrl, asUser)).body);
+    expect(userUsage.tenant).toBe("tenant-a");
+    expect(userUsage.records.every((row) => row.tenant === "tenant-a")).toBe(true);
+    const clientUsage = JSON.parse((await usageGet(harness.edge.northboundUrl, asClient)).body);
+    expect(clientUsage.tenant).toBe("tenant-b");
+    expect(clientUsage.records.every((row) => row.tenant === "tenant-b")).toBe(true);
+    expect((await usageGet(harness.edge.northboundUrl, asClient, { tenant: "tenant-a" })).status)
+      .toBe(403);
+  });
+
   it("denies cross-tenant usage reads and serves only the caller's partition", async () => {
     const usage = createUsageLedger();
     const harness = await startTwoTenantHarness({ tenantGrants: TENANT_GRANTS, usage });
@@ -2249,6 +2292,14 @@ describe("attributable usage, quotas, and abuse signals (#256)", () => {
     expect(other.reconciliation.findings).toEqual([
       { requestId: settledId, decisionId: null, state: "missing", reason: "decision_missing" },
     ]);
+  });
+
+  it("refuses to start when a grant table mixes a typed key with a bare key of the same value", async () => {
+    const failure = await startEdge(baseEdgeOptions({
+      grants: { "sub:alice": ["tenant-alpha"], alice: ["tenant-alpha"] },
+    })).then(() => null, (error) => error);
+    expect(failure).toBeInstanceOf(EdgeStartupError);
+    expect(failure.message).toContain("auth.grants has both a typed key and a bare key for \"alice\"");
   });
 
   it("refuses to start on a quota table it cannot read, naming the defect", async () => {
