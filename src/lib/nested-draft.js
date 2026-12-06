@@ -18,8 +18,7 @@
 
 import {
   readNodeDraftInventory, readTranslationInventory, isMissingTranslationEndpoint,
-  createTranslationDraft, sentinelDraftRequest, isMissingDraftEndpoint,
-  draftPatchHeaders,
+  createTranslationDraft, isMissingDraftEndpoint, mcpDraftPatch,
 } from "./sentinel-draft.js";
 import { entityRevisionId } from "./write-revision.js";
 import { embedParagraphRef, paragraphRevisionId } from "./err-relationships.js";
@@ -270,7 +269,7 @@ export async function draftNestedComponents(backend, input, { dryRun = false, as
   }
   let result;
   try {
-    result = await hostDraftRequest(backend, { ...request, preflight: false });
+    result = await mcpDraftPatch(backend, { ...request, preflight: false });
   } catch (err) {
     if (isMissingDraftEndpoint(err)) throw err;
     const confirmed = await confirmLanded(backend, spec, live, nextPins);
@@ -342,7 +341,7 @@ async function writeAtomicNestedReplacement(backend, {
   }
   let result;
   try {
-    result = await atomicDraftRequest(backend, { ...request, preflight: false });
+    result = await mcpDraftPatch(backend, { ...request, preflight: false });
   } catch (err) {
     if (isMissingDraftEndpoint(err)) throw err;
     const confirmed = await confirmAtomicLanded(backend, spec, live, working, publishedPins, slot, childPins);
@@ -378,27 +377,10 @@ function atomicChild(child) {
 /**
  * @param {object} backend
  * @param {object} request
- * @returns {Promise<object>}
- */
-function atomicDraftRequest(backend, { entityType, bundle, id, data, meta, live, working, langcode, preflight }) {
-  return sentinelDraftRequest(backend, {
-    entityType, bundle, id, suffix: "mcp-draft",
-    options: {
-      method: "PATCH",
-      headers: draftPatchHeaders({ live, working, langcode, preflight }),
-    },
-    body: { data },
-    ...(meta !== undefined ? { meta } : {}),
-  });
-}
-
-/**
- * @param {object} backend
- * @param {object} request
  * @returns {Promise<void>}
  */
 async function confirmAtomicPreflight(backend, request) {
-  const checked = await atomicDraftRequest(backend, { ...request, preflight: true });
+  const checked = await mcpDraftPatch(backend, { ...request, preflight: true });
   const meta = checked?.meta;
   if (meta?.draft_preflight !== true || String(meta.live) !== request.live
     || String(meta.working ?? "") !== request.working
@@ -838,27 +820,11 @@ async function createParagraph(backend, child, prepared, assertParagraphCreate, 
 
 /**
  * @param {object} backend
- * @param {object} spec
- * @returns {Promise<object>}
- */
-function hostDraftRequest(backend, { entityType, bundle, id, data, live, working, langcode, preflight }) {
-  return sentinelDraftRequest(backend, {
-    entityType, bundle, id, suffix: "mcp-draft",
-    options: {
-      method: "PATCH",
-      headers: draftPatchHeaders({ live, working, langcode, preflight }),
-    },
-    body: { data },
-  });
-}
-
-/**
- * @param {object} backend
  * @param {object} request
  * @returns {Promise<void>}
  */
 async function confirmHostPreflight(backend, request) {
-  const checked = await hostDraftRequest(backend, { ...request, preflight: true });
+  const checked = await mcpDraftPatch(backend, { ...request, preflight: true });
   const meta = checked?.meta;
   if (meta?.draft_preflight !== true || String(meta.live) !== request.live
     || String(meta.working ?? "") !== request.working

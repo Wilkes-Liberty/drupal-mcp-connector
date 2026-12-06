@@ -14,7 +14,7 @@
  */
 
 import {
-  readNodeDraftInventory, assertDraftLangcode, sentinelDraftRequest, draftPatchHeaders,
+  readNodeDraftInventory, assertDraftLangcode, mcpDraftPatch,
 } from "./sentinel-draft.js";
 import { entityRevisionId } from "./write-revision.js";
 import { paragraphPinsFromEntity } from "./err-relationships.js";
@@ -84,18 +84,14 @@ function capabilityError(operation) {
 
 /**
  * One `/mcp-draft` request carrying node attributes and components.
+ * `mcp_components` is the only document meta this path sends.
  * @param {object} backend
  * @param {object} spec
  * @returns {Promise<object>}
  */
 function draftRequest(backend, { entityType, bundle, id, data, components, live, working, langcode, preflight }) {
-  return sentinelDraftRequest(backend, {
-    entityType, bundle, id, suffix: "mcp-draft",
-    options: {
-      method: "PATCH",
-      headers: draftPatchHeaders({ live, working, langcode, preflight }),
-    },
-    body: { data },
+  return mcpDraftPatch(backend, {
+    entityType, bundle, id, data, live, working, langcode, preflight,
     meta: { mcp_components: components },
   });
 }

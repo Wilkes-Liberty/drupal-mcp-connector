@@ -251,6 +251,44 @@ export function draftPatchHeaders({ live, working, langcode, preflight }) {
 }
 
 /**
+ * PATCH `/mcp-draft` with the shared If-Match / X-MCP-Draft-* headers.
+ *
+ * Component, canonical, nested-host, and nested-atomic drafts all use this
+ * shape; they differ only in `data` and optional document `meta`. GET,
+ * POST `/mcp-draft/translations`, and paragraph writes that carry
+ * `X-MCP-Draft-State` stay on `sentinelDraftRequest` — those are not this PATCH.
+ *
+ * @param {object} backend
+ * @param {object} spec
+ * @param {string} spec.entityType
+ * @param {string} spec.bundle
+ * @param {string} spec.id
+ * @param {object} spec.data JSON:API resource (`type`, `id`, `attributes`,
+ *   optional `relationships`).
+ * @param {object} [spec.meta] Document `meta` (`mcp_components`,
+ *   `mcp_nested_replacement`). Omitted from the body when absent.
+ * @param {string} spec.live Live revision id for If-Match.
+ * @param {string} [spec.working] Working revision id; empty or omitted is
+ *   live-only If-Match.
+ * @param {string} [spec.langcode]
+ * @param {boolean} [spec.preflight]
+ * @returns {Promise<*>}
+ */
+export async function mcpDraftPatch(backend, {
+  entityType, bundle, id, data, meta, live, working, langcode, preflight,
+}) {
+  return sentinelDraftRequest(backend, {
+    entityType, bundle, id, suffix: "mcp-draft",
+    options: {
+      method: "PATCH",
+      headers: draftPatchHeaders({ live, working, langcode, preflight }),
+    },
+    body: { data },
+    ...(meta !== undefined ? { meta } : {}),
+  });
+}
+
+/**
  * Validate or continue a draft, using the same payload and revision precondition.
  * No canonical fallback: an absent endpoint or refused precondition stops work.
  * @param {object} backend JSON:API backend.
