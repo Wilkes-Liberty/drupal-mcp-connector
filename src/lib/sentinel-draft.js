@@ -212,7 +212,7 @@ function draftResource(backend, entityType, bundle, id) {
  * @param {string} [spec.missingMessage] Absence rewrite for Drupal 404/405.
  * @returns {Promise<*>}
  */
-export async function sentinelDraftRequest(backend, {
+async function sentinelDraftRequest(backend, {
   entityType, bundle, id, suffix, options, missingMessage = MISSING_DRAFT_ENDPOINT,
   meta, body,
 }) {
@@ -253,10 +253,11 @@ export function draftPatchHeaders({ live, working, langcode, preflight }) {
 /**
  * PATCH `/mcp-draft` with the shared If-Match / X-MCP-Draft-* headers.
  *
- * Component, canonical, nested-host, and nested-atomic drafts all use this
- * shape; they differ only in `data` and optional document `meta`. GET,
- * POST `/mcp-draft/translations`, and paragraph writes that carry
- * `X-MCP-Draft-State` stay on `sentinelDraftRequest` — those are not this PATCH.
+ * Component, canonical, nested-host, nested-atomic, and writeDraft's default
+ * `{ data }` body all use this shape; they differ only in `data` and optional
+ * document `meta`. GET, POST `/mcp-draft/translations`, writeDraft's optional
+ * body override, and paragraph writes that carry `X-MCP-Draft-State` stay on
+ * `sentinelDraftRequest` — those are not this PATCH.
  *
  * @param {object} backend
  * @param {object} spec
@@ -289,6 +290,36 @@ export async function mcpDraftPatch(backend, {
 }
 
 /**
+ * Confirm Sentinel's non-saving `/mcp-draft` preflight.
+ *
+ * Fail closed unless `meta.draft_preflight` is true and `live` matches.
+ * When `working` is passed (including `""`), it must match `meta.working`.
+ * When `operation` is passed, `meta.operation` must equal it. Callers that
+ * only require `open_draft` on a first draft omit `operation` when a working
+ * copy already exists. Wording stays per-caller via `message`.
+ *
+ * @param {object} [meta] Response `meta` from a preflight PATCH.
+ * @param {object} spec
+ * @param {string|number} spec.live Expected live revision id.
+ * @param {string|number} [spec.working] Expected working revision id.
+ *   Omit to skip the working check (translation create, paragraph paths).
+ * @param {string} [spec.operation] Required `meta.operation` when the caller
+ *   needs a specific inventory operation (`open_draft`, `nested_replacement`).
+ * @param {string} spec.message Refusal text. Callers keep their own wording.
+ * @returns {void}
+ * @throws {Error} When the site did not prove a non-saving preflight.
+ */
+export function assertMcpDraftPreflight(meta, { live, working, operation, message }) {
+  const liveOk = String(meta?.live) === String(live);
+  // `?? ""` matches open-draft callers: Sentinel may omit working when none exists.
+  const workingOk = working === undefined || String(meta?.working ?? "") === String(working);
+  const operationOk = operation === undefined || meta?.operation === operation;
+  if (meta?.draft_preflight !== true || !liveOk || !workingOk || !operationOk) {
+    throw new Error(message);
+  }
+}
+
+/**
  * Validate or continue a draft, using the same payload and revision precondition.
  * No canonical fallback: an absent endpoint or refused precondition stops work.
  * @param {object} backend JSON:API backend.
@@ -306,18 +337,27 @@ export async function writeDraft(backend, input, preflight = false) {
   if (relationships) data.relationships = relationships;
   const requestedLang = langcode ?? draftRevision?.langcode;
   const targetLang = requestedLang ? assertDraftLangcode(requestedLang) : null;
-  const headers = draftPatchHeaders({ live, working, langcode: targetLang, preflight });
-  const result = await sentinelDraftRequest(backend, {
-    entityType, bundle, id, suffix: "mcp-draft", missingMessage: MISSING_DRAFT_ENDPOINT,
-    options: { method: "PATCH", headers },
-    body: body !== undefined ? body : { data },
-    ...(meta !== undefined ? { meta } : {}),
-  });
+  // Default `{ data }` PATCH is the shared mcpDraftPatch shape. An explicit
+  // body override is not that shape, so it stays on sentinelDraftRequest.
+  // Paragraph PATCH keeps X-MCP-Draft-State on writeParagraphDraft.
+  const result = body === undefined
+    ? await mcpDraftPatch(backend, {
+      entityType, bundle, id, data, meta, live, working, langcode: targetLang, preflight,
+    })
+    : await sentinelDraftRequest(backend, {
+      entityType, bundle, id, suffix: "mcp-draft", missingMessage: MISSING_DRAFT_ENDPOINT,
+      options: {
+        method: "PATCH",
+        headers: draftPatchHeaders({ live, working, langcode: targetLang, preflight }),
+      },
+      body,
+      ...(meta !== undefined ? { meta } : {}),
+    });
   if (preflight) {
-    if (result?.meta?.draft_preflight !== true
-      || String(result.meta.live) !== live || String(result.meta.working) !== working) {
-      throw new Error("The site did not confirm a non-saving draft preflight. Refusing to continue.");
-    }
+    assertMcpDraftPreflight(result?.meta, {
+      live, working,
+      message: "The site did not confirm a non-saving draft preflight. Refusing to continue.",
+    });
     if (targetLang && result.meta.langcode && String(result.meta.langcode) !== targetLang) {
       throw new Error("The site did not confirm the requested translation language. Refusing to continue.");
     }
@@ -384,9 +424,10 @@ export async function createTranslationDraft(backend, input, preflight = false) 
     throw rewriteTranslationWorkingRevisionError(error);
   }
   if (preflight) {
-    if (result?.meta?.draft_preflight !== true || String(result.meta.live) !== live) {
-      throw new Error("The site did not confirm a non-saving translation preflight. Refusing to continue.");
-    }
+    assertMcpDraftPreflight(result?.meta, {
+      live,
+      message: "The site did not confirm a non-saving translation preflight. Refusing to continue.",
+    });
     if (revise && result.meta.operation !== REVISE_PUBLISHED_TRANSLATION) {
       throw reviseCapabilityError();
     }
@@ -754,10 +795,12 @@ async function writeParagraphDraft(backend, input, preflight = false) {
     ...(meta !== undefined ? { meta } : {}),
   });
   if (preflight) {
-    if (result?.meta?.draft_preflight !== true
-      || String(result.meta.live) !== revisionId
-      || (result.meta.langcode && String(result.meta.langcode) !== langcode)) {
-      throw new Error("The site did not confirm a non-saving paragraph translation preflight. Refusing to continue.");
+    const message = "The site did not confirm a non-saving paragraph translation preflight. Refusing to continue.";
+    assertMcpDraftPreflight(result?.meta, { live: revisionId, message });
+    // Paragraph If-Match is the pinned revision, not live:working. Langcode
+    // is still required to match when Sentinel echoes it.
+    if (result.meta.langcode && String(result.meta.langcode) !== langcode) {
+      throw new Error(message);
     }
     return result;
   }
@@ -795,9 +838,10 @@ async function createParagraphTranslationDraft(backend, input, preflight = false
     },
   });
   if (preflight) {
-    if (result?.meta?.draft_preflight !== true || String(result.meta.live) !== revisionId) {
-      throw new Error("The site did not confirm a non-saving paragraph translation preflight. Refusing to continue.");
-    }
+    assertMcpDraftPreflight(result?.meta, {
+      live: revisionId,
+      message: "The site did not confirm a non-saving paragraph translation preflight. Refusing to continue.",
+    });
     return result;
   }
   if (!result?.data || result.data.id !== id || result.data.type !== data.type) {

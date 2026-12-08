@@ -18,7 +18,7 @@
 
 import {
   readNodeDraftInventory, readTranslationInventory, isMissingTranslationEndpoint,
-  createTranslationDraft, isMissingDraftEndpoint, mcpDraftPatch,
+  createTranslationDraft, isMissingDraftEndpoint, mcpDraftPatch, assertMcpDraftPreflight,
 } from "./sentinel-draft.js";
 import { entityRevisionId } from "./write-revision.js";
 import { embedParagraphRef, paragraphRevisionId } from "./err-relationships.js";
@@ -381,12 +381,13 @@ function atomicChild(child) {
  */
 async function confirmAtomicPreflight(backend, request) {
   const checked = await mcpDraftPatch(backend, { ...request, preflight: true });
-  const meta = checked?.meta;
-  if (meta?.draft_preflight !== true || String(meta.live) !== request.live
-    || String(meta.working ?? "") !== request.working
-    || meta.operation !== NESTED_REPLACEMENT_OPERATION) {
-    throw new Error("The site did not confirm a non-saving nested replacement preflight. No write was attempted.");
-  }
+  // nested_replacement must be echoed even when a working copy already exists.
+  assertMcpDraftPreflight(checked?.meta, {
+    live: request.live,
+    working: request.working,
+    operation: NESTED_REPLACEMENT_OPERATION,
+    message: "The site did not confirm a non-saving nested replacement preflight. No write was attempted.",
+  });
 }
 
 /**
@@ -825,12 +826,13 @@ async function createParagraph(backend, child, prepared, assertParagraphCreate, 
  */
 async function confirmHostPreflight(backend, request) {
   const checked = await mcpDraftPatch(backend, { ...request, preflight: true });
-  const meta = checked?.meta;
-  if (meta?.draft_preflight !== true || String(meta.live) !== request.live
-    || String(meta.working ?? "") !== request.working
-    || (!request.working && meta.operation !== OPEN_DRAFT_OPERATION)) {
-    throw new Error("The site did not confirm a non-saving host draft preflight.");
-  }
+  // open_draft is required only when opening the first working copy.
+  assertMcpDraftPreflight(checked?.meta, {
+    live: request.live,
+    working: request.working,
+    ...(request.working ? {} : { operation: OPEN_DRAFT_OPERATION }),
+    message: "The site did not confirm a non-saving host draft preflight.",
+  });
 }
 
 /**

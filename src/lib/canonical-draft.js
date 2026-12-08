@@ -39,7 +39,7 @@ import { paragraphPinsFromEntity } from "./err-relationships.js";
 import { entityLooksModerated } from "./moderation-default.js";
 import {
   supportsSentinelDraft, isMissingDraftEndpoint,
-  readOptionalDraftInventory, mcpDraftPatch,
+  readOptionalDraftInventory, mcpDraftPatch, assertMcpDraftPreflight,
 } from "./sentinel-draft.js";
 import { OPEN_DRAFT_OPERATION } from "./component-draft.js";
 
@@ -412,13 +412,14 @@ export async function preflightGovernedCanonicalDraft(backend, input) {
     langcode: governed.langcode,
     preflight: true,
   });
-  const meta = checked?.meta;
   const working = governed.working || "";
-  if (meta?.draft_preflight !== true || String(meta.live) !== String(governed.live)
-    || String(meta.working ?? "") !== working
-    || (!working && meta.operation !== OPEN_DRAFT_OPERATION)) {
-    throw new Error("The site did not confirm a non-saving draft preflight. No write was attempted.");
-  }
+  // open_draft is required only when opening the first working copy.
+  assertMcpDraftPreflight(checked?.meta, {
+    live: governed.live,
+    working,
+    ...(working ? {} : { operation: OPEN_DRAFT_OPERATION }),
+    message: "The site did not confirm a non-saving draft preflight. No write was attempted.",
+  });
 }
 
 /**

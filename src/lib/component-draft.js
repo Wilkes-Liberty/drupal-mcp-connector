@@ -14,7 +14,7 @@
  */
 
 import {
-  readNodeDraftInventory, assertDraftLangcode, mcpDraftPatch,
+  readNodeDraftInventory, assertDraftLangcode, mcpDraftPatch, assertMcpDraftPreflight,
 } from "./sentinel-draft.js";
 import { entityRevisionId } from "./write-revision.js";
 import { paragraphPinsFromEntity } from "./err-relationships.js";
@@ -220,11 +220,12 @@ export async function writeComponentDraft(backend, input, { dryRun = false, site
   const request = { entityType, bundle, id, data, components, live, working, langcode: defaultLang };
 
   const checked = await draftRequest(backend, { ...request, preflight: true });
-  const meta = checked?.meta;
-  if (meta?.draft_preflight !== true || String(meta.live) !== live || String(meta.working ?? "") !== working
-    || (!working && meta.operation !== OPEN_DRAFT_OPERATION)) {
-    throw new Error("The site did not confirm a non-saving draft preflight for these components. No write was attempted.");
-  }
+  // open_draft is required only when opening the first working copy.
+  assertMcpDraftPreflight(checked?.meta, {
+    live, working,
+    ...(working ? {} : { operation: OPEN_DRAFT_OPERATION }),
+    message: "The site did not confirm a non-saving draft preflight for these components. No write was attempted.",
+  });
   if (dryRun) {
     return {
       dryRun: true, operation: "update", entityType, bundle, id, attributes,

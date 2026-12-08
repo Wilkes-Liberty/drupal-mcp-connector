@@ -10,6 +10,7 @@ import {
   inferDefaultDraftLangcode,
   draftPatchHeaders,
   mcpDraftPatch,
+  assertMcpDraftPreflight,
   readOptionalDraftInventory,
 } from "../../src/lib/sentinel-draft.js";
 
@@ -81,6 +82,20 @@ describe("governed draft continuation", () => {
     const b = backend({ data: { id: input.id, type: "node--page" } });
     await writeDraft(b, { ...input, body });
     expect(JSON.parse(b.rawQuery.mock.calls[0][0].options.body)).toEqual(body);
+  });
+  it("routes the default { data } PATCH through mcpDraftPatch", async () => {
+    const viaWrite = backend({ data: { id: input.id, type: "node--page" } });
+    const viaHelper = backend({ data: { id: input.id, type: "node--page" } });
+    await writeDraft(viaWrite, input);
+    await mcpDraftPatch(viaHelper, {
+      entityType: "node", bundle: "page", id: input.id,
+      data: {
+        type: "node--page", id: input.id,
+        attributes: input.attributes, relationships: input.relationships,
+      },
+      live: "10", working: "11", preflight: false,
+    });
+    expect(viaWrite.rawQuery.mock.calls[0][0]).toEqual(viaHelper.rawQuery.mock.calls[0][0]);
   });
 
   it("PATCHes media drafts on /mcp-draft with the live:working pair (#296)", async () => {
@@ -165,6 +180,65 @@ describe("mcpDraftPatch", () => {
       data, live: "10", working: "11", preflight: false,
     })).rejects.toThrow("Update the server-side module");
     expect(b.rawQuery).toHaveBeenCalledOnce();
+  });
+});
+
+describe("assertMcpDraftPreflight", () => {
+  const ok = { draft_preflight: true, live: "10", working: "11" };
+  const message = "The site did not confirm a non-saving draft preflight.";
+
+  it("accepts a matching live/working pair", () => {
+    expect(() => assertMcpDraftPreflight(ok, { live: "10", working: "11", message })).not.toThrow();
+  });
+
+  it("refuses a response that does not prove non-saving preflight", () => {
+    expect(() => assertMcpDraftPreflight({}, { live: "10", working: "11", message })).toThrow(message);
+    expect(() => assertMcpDraftPreflight(undefined, { live: "10", working: "11", message })).toThrow(message);
+    expect(() => assertMcpDraftPreflight(
+      { ...ok, draft_preflight: false },
+      { live: "10", working: "11", message },
+    )).toThrow(message);
+  });
+
+  it("refuses a live or working mismatch", () => {
+    expect(() => assertMcpDraftPreflight(ok, { live: "9", working: "11", message })).toThrow(message);
+    expect(() => assertMcpDraftPreflight(ok, { live: "10", working: "12", message })).toThrow(message);
+  });
+
+  it("treats omitted working as empty when the caller passes empty string", () => {
+    expect(() => assertMcpDraftPreflight(
+      { draft_preflight: true, live: "10" },
+      { live: "10", working: "", message },
+    )).not.toThrow();
+  });
+
+  it("skips the working check when the caller omits working", () => {
+    expect(() => assertMcpDraftPreflight(
+      { draft_preflight: true, live: "10" },
+      { live: "10", message },
+    )).not.toThrow();
+  });
+
+  it("refuses a missing required operation and skips it when omitted", () => {
+    expect(() => assertMcpDraftPreflight(
+      { draft_preflight: true, live: "10", working: "" },
+      { live: "10", working: "", operation: "open_draft", message },
+    )).toThrow(message);
+    expect(() => assertMcpDraftPreflight(
+      { draft_preflight: true, live: "10", working: "", operation: "open_draft" },
+      { live: "10", working: "", operation: "open_draft", message },
+    )).not.toThrow();
+    expect(() => assertMcpDraftPreflight(
+      { draft_preflight: true, live: "10", working: "11", operation: "continue" },
+      { live: "10", working: "11", message },
+    )).not.toThrow();
+  });
+
+  it("always requires nested_replacement when the caller passes that operation", () => {
+    expect(() => assertMcpDraftPreflight(
+      { draft_preflight: true, live: "10", working: "11" },
+      { live: "10", working: "11", operation: "nested_replacement", message },
+    )).toThrow(message);
   });
 });
 
