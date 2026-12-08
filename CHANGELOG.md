@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.8.0] - 2026-12-07
+
+### Changed
+- Component, canonical, nested-host, and nested-atomic drafts send `/mcp-draft` PATCH through one `mcpDraftPatch` helper on the Sentinel client. Headers, absence rewrite, and payload shape are unchanged.
+
+### Security
+- Grant tables accept typed `sub:<value>` and `client:<value>` keys so a user row and a client row cannot collide (DEV-1535). Bare keys still work and log one startup warning per table. A table that mixes a typed key with a bare key of the same value refuses to start.
+
+### Dependencies
+- Raise `@modelcontextprotocol/node`, `@modelcontextprotocol/server`, and `@modelcontextprotocol/client` caret floors to the lockfile versions so a fresh install cannot pair `@modelcontextprotocol/node` with a pre-2.4 server.
+
 ## [5.7.0] - 2026-12-02
 
 ### Added
