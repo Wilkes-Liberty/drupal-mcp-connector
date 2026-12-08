@@ -9,6 +9,7 @@ import {
   isCarriedPublishedLanguage,
   inferDefaultDraftLangcode,
   draftPatchHeaders,
+  mcpDraftPatch,
   readOptionalDraftInventory,
 } from "../../src/lib/sentinel-draft.js";
 
@@ -118,6 +119,52 @@ describe("draftPatchHeaders", () => {
       "X-MCP-Draft-Preflight": "1",
       "X-MCP-Draft-Langcode": "en",
     });
+  });
+});
+
+describe("mcpDraftPatch", () => {
+  const data = { type: "node--page", id: input.id, attributes: { title: "Draft" } };
+
+  it("PATCHes /mcp-draft with shared headers and optional document meta", async () => {
+    const b = backend({ data: { id: input.id, type: "node--page" } });
+    await mcpDraftPatch(b, {
+      entityType: "node", bundle: "page", id: input.id,
+      data, live: "10", working: "11", preflight: false,
+      meta: { mcp_components: [{ id: "hero" }] },
+    });
+    const [{ path, options }] = b.rawQuery.mock.calls[0];
+    expect(path).toBe("/jsonapi/node/page/example-uuid/mcp-draft");
+    expect(options.method).toBe("PATCH");
+    expect(options.headers).toEqual(draftPatchHeaders({
+      live: "10", working: "11", preflight: false,
+    }));
+    expect(JSON.parse(options.body)).toEqual({
+      data,
+      meta: { mcp_components: [{ id: "hero" }] },
+    });
+  });
+
+  it("omits document meta when the caller does not pass it", async () => {
+    const b = backend({ data: { id: input.id, type: "node--page" } });
+    await mcpDraftPatch(b, {
+      entityType: "node", bundle: "page", id: input.id,
+      data, live: "10", working: "", langcode: "en", preflight: true,
+    });
+    const [{ options }] = b.rawQuery.mock.calls[0];
+    expect(JSON.parse(options.body)).toEqual({ data });
+    expect(options.headers).toEqual(draftPatchHeaders({
+      live: "10", working: "", langcode: "en", preflight: true,
+    }));
+  });
+
+  it("rewrites Drupal 404 as the missing governed-draft endpoint", async () => {
+    const b = backend();
+    b.rawQuery.mockRejectedValue(new Error("Drupal 404 on PATCH"));
+    await expect(mcpDraftPatch(b, {
+      entityType: "node", bundle: "page", id: input.id,
+      data, live: "10", working: "11", preflight: false,
+    })).rejects.toThrow("Update the server-side module");
+    expect(b.rawQuery).toHaveBeenCalledOnce();
   });
 });
 

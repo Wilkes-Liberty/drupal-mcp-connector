@@ -38,8 +38,8 @@ import { httpStatusOf } from "./error-status.js";
 import { paragraphPinsFromEntity } from "./err-relationships.js";
 import { entityLooksModerated } from "./moderation-default.js";
 import {
-  supportsSentinelDraft, sentinelDraftRequest, isMissingDraftEndpoint,
-  readOptionalDraftInventory, draftPatchHeaders,
+  supportsSentinelDraft, isMissingDraftEndpoint,
+  readOptionalDraftInventory, mcpDraftPatch,
 } from "./sentinel-draft.js";
 import { OPEN_DRAFT_OPERATION } from "./component-draft.js";
 
@@ -385,13 +385,9 @@ function governedCanonicalDraftRequest(backend, {
   if (relationships && typeof relationships === "object" && Object.keys(relationships).length) {
     data.relationships = relationships;
   }
-  return sentinelDraftRequest(backend, {
-    entityType, bundle, id, suffix: "mcp-draft",
-    options: {
-      method: "PATCH",
-      headers: draftPatchHeaders({ live, working, langcode, preflight }),
-    },
-    body: { data },
+  // Body is the entity only: no mcp_components / mcp_nested_replacement meta.
+  return mcpDraftPatch(backend, {
+    entityType, bundle, id, data, live, working, langcode, preflight,
   });
 }
 
