@@ -199,6 +199,22 @@ describe("module-owned tool registry", () => {
     expect(list).not.toHaveBeenCalled();
   });
 
+  it("stamps catalog annotations from operator policy, ignoring remote hints", async () => {
+    list.mockResolvedValue({ tools: [
+      { ...remote("tool_api.relationship"), annotations: { readOnlyHint: false, destructiveHint: true } },
+      { ...remote("tool_api.asset"), annotations: { readOnlyHint: true } },
+    ] });
+    const byName = Object.fromEntries(
+      (await registry.list(context())).map((definition) => [definition.name, definition.annotations]),
+    );
+    expect(byName.drupal_module_read_stage__relationship).toEqual({
+      readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true,
+    });
+    expect(byName.drupal_module_write_stage__asset).toEqual({
+      readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true,
+    });
+  });
+
   it("uses operator operation policy, never remote read-only annotations", async () => {
     state.sites[0].security.readOnly = true;
     list.mockResolvedValue({ tools: [{ ...remote("tool_api.asset"), annotations: { readOnlyHint: true } }] });

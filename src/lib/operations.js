@@ -4,10 +4,11 @@
  * A tool's operation (read / write / delete / graphql) is inferred from its name
  * prefix rather than trusting per-tool metadata, so a new tool that follows the
  * naming convention is classified automatically. This single definition is shared
- * by the security middleware (src/lib/dispatch.js), the per-tool MCP prompts
- * (src/lib/tool-prompts.js), and the slash-command generator
- * (scripts/generate-commands.js) so authorization gating and the "destructive"
- * warnings surfaced to users can never drift apart.
+ * by the security middleware (src/lib/dispatch.js), the built-in catalog hints
+ * (src/tools/index.js), the per-tool MCP prompts (src/lib/tool-prompts.js), and
+ * the slash-command generator (scripts/generate-commands.js) so authorization
+ * gating, ListTools annotations, and the "destructive" warnings surfaced to
+ * users can never drift apart.
  */
 
 import { graphqlHasMutation } from "./security.js";
@@ -95,4 +96,29 @@ export function isWriteLikeCall(toolName, args = {}) {
     return graphqlHasMutation(args.query);
   }
   return false;
+}
+
+/**
+ * MCP ToolAnnotations for a built-in tool name.
+ *
+ * Same policy as the module-registry stamp in `src/lib/module-tools.js`:
+ * read-only for reads; destructive for write, delete, and GraphQL; never
+ * idempotent; always open-world. Generic `drupal_entity_{create,update,delete}`
+ * names are classified "read" by prefix inference, so this uses
+ * {@link isWriteLikeTool} rather than `inferOperation` alone.
+ *
+ * These are discovery hints. Dispatch still gates in `src/lib/dispatch.js`.
+ *
+ * @param {string} toolName - The MCP tool name.
+ * @returns {{readOnlyHint: boolean, destructiveHint: boolean, idempotentHint: false, openWorldHint: true}}
+ */
+export function toolAnnotations(toolName) {
+  // GraphQL is never a catalog read: the document may still be a mutation.
+  const readOnly = inferOperation(toolName) === "read" && !isWriteLikeTool(toolName);
+  return {
+    readOnlyHint: readOnly,
+    destructiveHint: !readOnly,
+    idempotentHint: false,
+    openWorldHint: true,
+  };
 }

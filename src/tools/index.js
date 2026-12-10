@@ -5,8 +5,9 @@
  * descriptors) and `handlers` (a name → function dispatch map). This module flattens
  * all of them into the runtime payloads consumed by the server (src/index.js) AND by
  * the offline slash-command generator (scripts/generate-commands.js →
- * `.agents/commands/`), so the tool list, the per-tool MCP prompts, and the
- * `/drupal-*` command files can never drift.
+ * `.agents/commands/`), then stamps shared `site` copy and MCP catalog hints, so
+ * the tool list, annotations, per-tool MCP prompts, and `/drupal-*` command files
+ * can never drift.
  *
  * Importing this module has NO side effects (unlike src/index.js, which boots the
  * transport), so generators and tests can import it freely.
@@ -40,6 +41,7 @@ import * as reportsContent from "./reports-content.js";
 import * as auditComposite from "./audit-composite.js";
 import * as config       from "./config.js";
 import * as codegen      from "./codegen.js";
+import { toolAnnotations } from "../lib/operations.js";
 import { SITE_PARAM } from "../lib/site-target.js";
 
 const allModules = [nodes, taxonomy, users, media, graphql, site, entities, reports, drush,
@@ -65,9 +67,22 @@ function withSiteParam(def) {
   };
 }
 
+/**
+ * Stamp MCP ToolAnnotations from the shared classifier so clients can prefer
+ * reads and confirm writes. Hints only — dispatch.js still gates.
+ *
+ * @param {object} def Tool definition.
+ * @returns {object}
+ */
+function withAnnotations(def) {
+  return { ...def, annotations: toolAnnotations(def.name) };
+}
+
 // Flatten every module's tool definitions into one ListTools payload, and merge
 // their handler maps into a single closed dispatch table keyed by tool name.
-export const allDefinitions = allModules.flatMap((m) => m.definitions).map(withSiteParam);
+export const allDefinitions = allModules.flatMap((m) => m.definitions)
+  .map(withSiteParam)
+  .map(withAnnotations);
 export const allHandlers    = Object.assign({}, ...allModules.map((m) => m.handlers));
 
 // Fast name → definition lookup for prompt/command rendering.
