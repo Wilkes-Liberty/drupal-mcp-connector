@@ -179,6 +179,27 @@ describe("callTool governance envelope", () => {
     expect(text).toContain("Source governance");
     expect(text).toContain("no_designated_consumer");
     expect(text).not.toContain("tok-secret-value");
+    // Fail-closed: deny envelopes stay text + isError, never structuredContent.
+    expect(result).not.toHaveProperty("structuredContent");
+  });
+});
+
+describe("callTool MCP result shape", () => {
+  it("includes structuredContent matching the JSON text payload", async () => {
+    const result = await callTool("drupal_list_sites", {});
+    expect(result.isError).toBeUndefined();
+    expect(result.structuredContent).toEqual(JSON.parse(result.content[0].text));
+    expect(result.structuredContent.sites).toEqual(expect.arrayContaining(["gov", "open"]));
+  });
+
+  it("leaves security and unknown-tool envelopes as text with isError", async () => {
+    const denied = await callTool("drupal_create_node", { type: "article", title: "T" });
+    expect(denied.isError).toBe(true);
+    expect(denied).not.toHaveProperty("structuredContent");
+
+    const unknown = await callTool("drupal_not_a_real_tool", {});
+    expect(unknown.isError).toBe(true);
+    expect(unknown).not.toHaveProperty("structuredContent");
   });
 });
 
