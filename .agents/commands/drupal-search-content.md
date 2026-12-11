@@ -1,11 +1,11 @@
 ---
-description: "Search nodes by title substring. Returns title, path alias, and body summary."
+description: "Search nodes by title substring. Returns a redacted node array (not { mode, note, results }). Title, path alias, and body summary are included when present."
 argument-hint: "<query> [site] [type] [status] [limit]"
 ---
 
 Call the MCP tool `drupal_search_content`.
 
-Search nodes by title substring. Returns title, path alias, and body summary.
+Search nodes by title substring. Returns a redacted node array (not { mode, note, results }). Title, path alias, and body summary are included when present.
 
 Parse the arguments supplied with this command into this tool's parameters:
 

@@ -291,7 +291,8 @@ After `init` and a green `doctor`, in the MCP client (real tool names):
 2. **What can I see?** Call `drupal_list_sites`, then `drupal_list_nodes` with
    `{ "type": "article", "status": false, "limit": 5 }` (unpublished only) or
    `drupal_get_node` on a staging UUID. Prefer `drupal_search_content` for a
-   title substring.
+   title substring (redacted node array). `drupal_search` wraps the same
+   title CONTAINS query in `{ mode: "fallback", note, results }`.
 3. **Safe unpublished write (optional, non-prod):** Preview with
    `drupal_create_node`
    `{ "type": "article", "title": "MCP draft", "status": false, "dryRun": true }`.

@@ -1,11 +1,11 @@
 ---
-description: "Search content by a query string. Best-effort title match over a content type (mode:'fallback'); relevance-ranked search requires a Search API/Solr endpoint."
+description: "Search content by a query string. Best-effort title match over a content type. Returns { mode: 'fallback', note, results } rather than a bare node array. Relevance-ranked search requires a Search API/Solr endpoint."
 argument-hint: "<query> [site] [type] [limit]"
 ---
 
 Call the MCP tool `drupal_search`.
 
-Search content by a query string. Best-effort title match over a content type (mode:'fallback'); relevance-ranked search requires a Search API/Solr endpoint.
+Search content by a query string. Best-effort title match over a content type. Returns { mode: 'fallback', note, results } rather than a bare node array. Relevance-ranked search requires a Search API/Solr endpoint.
 
 Parse the arguments supplied with this command into this tool's parameters:
 

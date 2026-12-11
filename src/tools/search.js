@@ -5,35 +5,27 @@
  * provides a best-effort search: a JSON:API title CONTAINS match over one
  * content type, or over every node bundle when `type` is omitted (#403). Results are flagged mode:"fallback" and the response notes that
  * true relevance ranking requires a Search API endpoint (or the Drush bridge).
- * Read-only and redacted per the site policy.
+ * Read-only and redacted per the site policy. The listing itself lives in
+ * `searchNodesByTitle`; this module wraps it in the fallback envelope.
  */
 
-import { getSiteConfig } from "../lib/config.js";
-import { resolveBackend } from "../lib/backends/index.js";
-import { resolveSecurityConfig, assertReadAllowed, redactCanonicalEntity } from "../lib/security.js";
-import { readableNodeBundles, listNodesAcrossBundles } from "../lib/reports-support.js";
+import { searchNodesByTitle } from "../lib/title-search.js";
 
 /**
  * Search nodes by a query string (title CONTAINS, best-effort). With `type`,
  * searches that bundle; without it, every node bundle the connector may read,
  * merged newest first. A bundle that fails to load fails the search.
+ *
+ * Empty / whitespace-only query is refused here on purpose. The shared helper
+ * does not refuse, because `drupal_search_content` still accepts an empty
+ * query and must keep that behavior.
+ *
  * @param {object} args - { site?, query, type?, limit? }.
  * @returns {Promise<{query, type, mode, note, results}>}
  */
-async function search({ site: siteName, query, type, limit = 10 }) {
+async function search({ site, query, type, limit = 10 }) {
   if (!query || !String(query).trim()) throw new Error("A non-empty 'query' is required.");
-  const site = getSiteConfig(siteName);
-  const sec = resolveSecurityConfig(site);
-  assertReadAllowed(sec, "node", type);
-  const backend = await resolveBackend(site);
-  const descriptor = {
-    filters: [{ field: "title", op: "contains", value: query }],
-    sort: [{ field: "changed", dir: "desc" }],
-  };
-  const entities = type
-    ? (await backend.listEntities({ ...descriptor, entityType: "node", bundle: type, page: { limit } })).entities
-    : await listNodesAcrossBundles(backend, await readableNodeBundles(backend, sec), descriptor, limit);
-  const results = entities.map((e) => redactCanonicalEntity(e, sec, "node"));
+  const results = await searchNodesByTitle({ site, query, type, limit });
   return {
     query,
     type: type || null,
@@ -46,7 +38,7 @@ async function search({ site: siteName, query, type, limit = 10 }) {
 export const definitions = [
   {
     name: "drupal_search",
-    description: "Search content by a query string. Best-effort title match over a content type (mode:'fallback'); relevance-ranked search requires a Search API/Solr endpoint.",
+    description: "Search content by a query string. Best-effort title match over a content type. Returns { mode: 'fallback', note, results } rather than a bare node array. Relevance-ranked search requires a Search API/Solr endpoint.",
     inputSchema: {
       type: "object", required: ["query"],
       properties: {

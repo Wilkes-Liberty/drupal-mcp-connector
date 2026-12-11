@@ -86,7 +86,7 @@ Tools for creating, reading, updating, and deleting Drupal content nodes. Reads 
 |------|----------------|-------------|
 | `drupal_get_node` | `type`, `id` | Fetch a single node by UUID. Returns all attributes. |
 | `drupal_list_nodes` | `type` | List nodes with filter, sort, pagination support. Drupal core caps `page[limit]` at 50; a larger `limit` is filled via `links.next`. `total` is exact only when `meta.count` is present or the window reached the end; otherwise `approximate` is true and `hasNext` is set. |
-| `drupal_search_content` | `query` | Search nodes by title substring. Omit `type` to search every node bundle (merged, newest first); a bundle that cannot be read fails the search and is named. |
+| `drupal_search_content` | `query` | Search nodes by title substring. Returns a redacted node array (not `{ mode, note, results }`). Omit `type` to search every node bundle (merged, newest first); a bundle that cannot be read fails the search and is named. |
 | `drupal_create_node` | `type`, `title` | Create a node. Scalar fields via `fields`; **entity-reference fields (taxonomy, related content, media) via `relationships`** (JSON:API shape). `returning: "minimal"` for a compact identity+state response. |
 | `drupal_update_node` | `type`, `id` | Update node fields. Only send what you want to change. Reference fields go in `relationships`, not `fields`; `returning: "minimal"` bounds the response size. On a **published moderated** node, omitting `moderationState` defaults the write to `moderation_state: "draft"` (forward revision). An unrequested published-state flip in the persisted node is reported via `_statusChanged` (#171). Paragraph / ERR identifiers are resolved to include `meta.target_revision_id` before PATCH (#192); the write fails if any ref cannot be resolved. On moderated targets a non-saving PATCH preflight runs first, including on `dryRun`, against the same URL the write will hit. An addressable node draft uses Sentinel's governed draft endpoint with live/working revision preconditions (#166). A successful write may include `_revisions: { live, working }` when both vids can be read. When the core working-copy alias is absent or echoes live, Sentinel inventory discovers translation-only revisions (#297). Continue an existing unpublished language with explicit `langcode`; published languages are not converted into drafts. Unresolved revision conflicts fail without advising draft deletion. `components` (#416) carries field changes for paragraphs the node references directly, in the same unpublished draft revision as the node fields; it opens the working copy from live when none exists, needs MCP Sentinel 2.29.0 (`draft_components`, `open_draft`), is refused before any write on older hosts, applies the paragraph write policy to each component, and reads each component back at its working revision to confirm the submitted values. |
 | `drupal_delete_node` | `type`, `id` | Permanently delete a node. Requires `allowDestructive: true`. Subject to entity allowlists like all node tools. |
@@ -973,11 +973,11 @@ Create and update URL redirects via the contrib [Redirect](https://www.drupal.or
 
 ## Search
 
-Best-effort content search. Title-match fallback over a content type (`mode: 'fallback'`); relevance-ranked search requires a Search API / Solr endpoint.
+Best-effort content search. Title-match fallback over a content type; relevance-ranked search requires a Search API / Solr endpoint. `drupal_search` and `drupal_search_content` share the same JSON:API title CONTAINS listing. They differ in envelope: this tool returns `{ mode: 'fallback', note, results }`; `drupal_search_content` returns the redacted node array.
 
 | Tool | Required params | Description |
 |------|----------------|-------------|
-| `drupal_search` | `query` | Search content by query string. Omit `type` to search every node bundle (merged, newest first); a bundle that cannot be read fails the search and is named. |
+| `drupal_search` | `query` | Search content by query string. Returns `{ mode: 'fallback', note, results }` rather than a bare node array. Omit `type` to search every node bundle (merged, newest first); a bundle that cannot be read fails the search and is named. An empty query is refused. |
 
 ### drupal_search
 
@@ -988,6 +988,8 @@ Best-effort content search. Title-match fallback over a content type (`mode: 'fa
   "limit": 10
 }
 ```
+
+Returns `{ query, type, mode: "fallback", note, results }`. `results` is the same redacted node list that `drupal_search_content` returns for the same title substring.
 
 ---
 

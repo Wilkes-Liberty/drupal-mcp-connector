@@ -43,4 +43,17 @@ describe("search tool", () => {
     await expect(handlers.drupal_search({ query: "  " })).rejects.toThrow(/query/i);
     expect(backend.listEntities).not.toHaveBeenCalled();
   });
+
+  it("returns the fallback envelope, not a bare node array", async () => {
+    backend.listEntities.mockResolvedValue({ entities: [node()], page: { total: 1 }, approximate: false });
+    const out = await handlers.drupal_search({ query: "hello", type: "article" });
+    expect(Array.isArray(out)).toBe(false);
+    expect(out).toMatchObject({
+      query: "hello",
+      type: "article",
+      mode: "fallback",
+    });
+    expect(out.results).toHaveLength(1);
+    expect(out.note).toMatch(/title CONTAINS/i);
+  });
 });
