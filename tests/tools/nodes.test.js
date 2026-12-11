@@ -133,6 +133,35 @@ describe("nodes tools (migrated)", () => {
     expect(desc.filters).toEqual(expect.arrayContaining([{ field: "title", op: "contains", value: "hello" }]));
   });
 
+  it("search_content returns a redacted node array, not the fallback envelope", async () => {
+    backend.listEntities.mockResolvedValue({ entities: [canonicalNode()], page: { total: 1 }, approximate: false });
+    const out = await handlers.drupal_search_content({ query: "hello", type: "article" });
+    // Keep this distinct from drupal_search, which wraps the same listing.
+    expect(Array.isArray(out)).toBe(true);
+    expect(out[0].id).toBe("n1");
+    expect(out.mode).toBeUndefined();
+    expect(out.results).toBeUndefined();
+  });
+
+  it("search_content does not refuse an empty query", async () => {
+    backend.listEntities.mockResolvedValue({ entities: [], page: { total: 0 }, approximate: false });
+    // Whitespace still goes to JSON:API; only drupal_search refuses it.
+    await expect(handlers.drupal_search_content({ query: "  ", type: "article" })).resolves.toEqual([]);
+    expect(backend.listEntities).toHaveBeenCalledTimes(1);
+    expect(backend.listEntities.mock.calls[0][0].filters).toEqual(
+      expect.arrayContaining([{ field: "title", op: "contains", value: "  " }]),
+    );
+  });
+
+  it("search_content adds an optional status equality filter", async () => {
+    backend.listEntities.mockResolvedValue({ entities: [], page: { total: 0 }, approximate: false });
+    await handlers.drupal_search_content({ query: "hello", type: "article", status: true });
+    expect(backend.listEntities.mock.calls[0][0].filters).toEqual(expect.arrayContaining([
+      { field: "title", op: "contains", value: "hello" },
+      { field: "status", op: "eq", value: true },
+    ]));
+  });
+
   it("list_nodes returns offset/nextOffset pagination state", async () => {
     backend.listEntities.mockResolvedValue({ entities: [canonicalNode(), canonicalNode({ id: "n2" })], page: { total: 9 }, approximate: false });
     const out = await handlers.drupal_list_nodes({ type: "article", offset: 20 });

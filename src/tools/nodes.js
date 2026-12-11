@@ -9,7 +9,7 @@
 
 import { getSiteConfig } from "../lib/config.js";
 import { resolveBackend } from "../lib/backends/index.js";
-import { readableNodeBundles, listNodesAcrossBundles } from "../lib/reports-support.js";
+import { searchNodesByTitle } from "../lib/title-search.js";
 import {
   resolveSecurityConfig, redactCanonicalEntity,
   assertReadAllowed, assertWriteAllowed, assertDeleteAllowed, assertPublishAllowed,
@@ -364,21 +364,14 @@ async function listNodes({ site: siteName, type, status, filters = [], limit = 2
  * `changed` (newest first). A bundle that fails to load fails the search with
  * the bundle named, so a partial result is never returned as complete (#403).
  *
+ * Returns the redacted node array from `searchNodesByTitle` with no envelope.
+ * Empty query is not refused here — that refusal is only on `drupal_search`.
+ *
  * @param {object} args - { site?, query, type?, status?, limit? }.
  * @returns {Promise<object[]>} Redacted matching nodes.
  */
-async function searchContent({ site: siteName, query, type, status, limit = 10 }) {
-  const site = getSiteConfig(siteName);
-  const sec = resolveSecurityConfig(site);
-  assertReadAllowed(sec, "node", type);
-  const backend = await resolveBackend(site);
-  const filters = [{ field: "title", op: "contains", value: query }];
-  if (status !== undefined) filters.push({ field: "status", op: "eq", value: status });
-  const descriptor = { filters, sort: [{ field: "changed", dir: "desc" }] };
-  const found = type
-    ? (await backend.listEntities({ ...descriptor, entityType: "node", bundle: type, page: { limit } })).entities
-    : await listNodesAcrossBundles(backend, await readableNodeBundles(backend, sec), descriptor, limit);
-  return found.map((e) => redactCanonicalEntity(e, sec, "node"));
+async function searchContent({ site, query, type, status, limit = 10 }) {
+  return searchNodesByTitle({ site, query, type, status, limit });
 }
 
 /**
@@ -638,7 +631,7 @@ export const definitions = [
   },
   {
     name: "drupal_search_content",
-    description: "Search nodes by title substring. Returns title, path alias, and body summary.",
+    description: "Search nodes by title substring. Returns a redacted node array (not { mode, note, results }). Title, path alias, and body summary are included when present.",
     inputSchema: {
       type: "object", required: ["query"],
       properties: {

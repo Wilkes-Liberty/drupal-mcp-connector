@@ -117,7 +117,10 @@ describe("node tools on a site without an article bundle (#403)", () => {
   it("drupal_search_content searches every bundle", async () => {
     const res = await all.drupal_search_content({ query: "T" });
     expect(bundlesRead()).not.toContain("article");
+    // Bare redacted array, not the { mode, note, results } envelope.
+    expect(Array.isArray(res)).toBe(true);
     expect(res.map((n) => n.id)).toEqual(["p1", "r1"]);
+    expect(res.mode).toBeUndefined();
   });
 
   it("drupal_search_content fails loudly when a bundle cannot be read, rather than returning partial results", async () => {
@@ -129,6 +132,7 @@ describe("node tools on a site without an article bundle (#403)", () => {
     const res = await all.drupal_search({ query: "T" });
     expect(bundlesRead()).not.toContain("article");
     expect(res.type).toBeNull();
+    expect(res.mode).toBe("fallback");
     expect(res.results.map((n) => n.id)).toEqual(["p1", "r1"]);
   });
 
