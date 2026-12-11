@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.9.0] - 2026-12-10
+
+### Changed
+- Governed draft preflight confirmation is one `assertMcpDraftPreflight` helper, and `writeDraft`'s default `/mcp-draft` PATCH now goes through `mcpDraftPatch`. Paragraph PATCH and translation POST stay on the internal Sentinel client. Refusal wording is unchanged.
+- Built-in tools advertise MCP catalog hints (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`) from the same operation classifier as gating. Successful `tools/call` results include `structuredContent` alongside the JSON text payload. These are hints only; dispatch still gates.
+
 ## [5.8.0] - 2026-12-07
 
 ### Changed
