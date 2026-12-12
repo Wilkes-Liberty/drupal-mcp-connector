@@ -121,6 +121,25 @@ describe("reports-extra tools", () => {
       expect(ids).toEqual(["emptyarr", "noref"]);
     });
 
+    // JSON:API can keep a to-many relationship key with data: [null] or
+    // [{id: ""}] after a cleared reference. A length-only check treats those
+    // as populated; field-completeness already recurses and scores them empty.
+    it("scores a JSON:API empty-ref list as empty, matching field-completeness", async () => {
+      backend.listEntities.mockResolvedValue({
+        entities: [
+          canonicalNode({ id: "withref", relationships: { field_image: { id: "img1" } } }),
+          canonicalNode({ id: "nullslot", relationships: { field_image: [null] } }),
+          canonicalNode({ id: "emptyid", relationships: { field_image: [{ id: "" }] } }),
+        ],
+        page: { total: 3, hasNext: false }, approximate: false,
+      });
+      const out = await handlers.drupal_report_missing_field({ type: "article", field: "field_image" });
+      expect(out.findings.map((f) => f.id).sort()).toEqual(["emptyid", "nullslot"]);
+      expect(out.findings.every((f) => f.reason === "empty")).toBe(true);
+      expect(out.totalEmpty).toBe(2);
+      expect(out.totalAbsent).toBe(0);
+    });
+
     // #337: JSON:API omits a field the account may not view. It keeps the key,
     // with a null value, for a field that is merely empty. The two must not be
     // reported the same way.

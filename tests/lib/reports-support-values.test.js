@@ -37,6 +37,8 @@ describe("fieldPresence", () => {
 
 describe("isEmptyFieldValue", () => {
   it("treats null, undefined, empty string and empty arrays as empty", () => {
+    // [null] and [{id:""}] are the JSON:API empty-ref lists missing-field
+    // used to miss with a length-only check. Recursion is the shared contract.
     for (const v of [null, undefined, "", [], [null], [{ id: "" }]]) expect(isEmptyFieldValue(v)).toBe(true);
   });
 

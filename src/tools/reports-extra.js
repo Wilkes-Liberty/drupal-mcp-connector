@@ -6,14 +6,12 @@
  * returns a structured finding list. Reports that are bounded by a sampling cap
  * flag `approximate: true` so callers know the result is best-effort rather than
  * an exhaustive scan.
- *
- * This module deliberately does NOT touch src/tools/reports.js — it is additive.
  */
 
 import { getSiteConfig } from "../lib/config.js";
 import { resolveBackend } from "../lib/backends/index.js";
 import { resolveSecurityConfig, assertReadAllowed, assertEntityTypeAllowed } from "../lib/security.js";
-import { collectEntities, fieldPresence, requireContentType, readableNodeBundles } from "../lib/reports-support.js";
+import { collectEntities, fieldPresence, isEmptyFieldValue, requireContentType, readableNodeBundles } from "../lib/reports-support.js";
 import { httpStatusOf } from "../lib/error-status.js";
 
 /** Author base fields that only ever point at `user`. */
@@ -52,28 +50,6 @@ export function classifyTargetError(err) {
   if (status === 404) return "missing";
   if (status === 401 || status === 403) return "forbidden";
   return "failed";
-}
-
-/**
- * Determine whether a canonical field/relationship value counts as "empty".
- * Handles scalars, JSON:API value-objects ({value}), arrays, and relationship
- * refs ({id} / [{id}, …] / null).
- * @param {*} value A value read off an entity's base props, `fields`, or `relationships`.
- * @returns {boolean} True when the value is absent or carries no content.
- */
-function isEmptyValue(value) {
-  if (value === undefined || value === null || value === "") return true;
-  if (Array.isArray(value)) return value.length === 0;
-  if (typeof value === "object") {
-    // Relationship ref ({id, ...}) is non-empty.
-    if ("id" in value) return !value.id;
-    // JSON:API field value-object ({value, ...}); also accept {target_id}/{uri}.
-    if ("value" in value) return value.value === undefined || value.value === null || value.value === "";
-    if ("target_id" in value) return value.target_id === undefined || value.target_id === null;
-    if ("uri" in value) return !value.uri;
-    return Object.keys(value).length === 0;
-  }
-  return false;
 }
 
 /**
@@ -193,7 +169,10 @@ async function missingField({ site: siteName, type, field, sampleSize = 100 }) {
   for (const e of entities) {
     const { present, value } = fieldPresence(e, field);
     if (!present) totalAbsent++;
-    if (!present || isEmptyValue(value)) {
+    // Recurse into arrays so JSON:API empty-ref lists ([null], [{id:""}])
+    // score empty the same way field-completeness does. Length-only would
+    // treat those as populated.
+    if (!present || isEmptyFieldValue(value)) {
       findings.push({
         id: e.id, title: e.title, field, reason: present ? "empty" : "absent",
         status: e.status ? "published" : "unpublished", path: e.url,
