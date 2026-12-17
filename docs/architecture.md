@@ -198,7 +198,7 @@ src/
 │   ├── data-flow.js          # Principal+target budgets + declared headers (#179)
 │   ├── contracts/            # Adapter contracts + Drupal SoR (#181)
 │   ├── reports-support.js    # Shared collectors/helpers for the reports module
-│   ├── errors.js             # toolResult / toolError helpers
+│   ├── errors.js             # toolResult / toolError / toolResultData helpers
 │   └── backends/
 │       ├── index.js          # resolveBackend + registry + reachability probes
 │       ├── backend-interface.js
@@ -225,8 +225,7 @@ Every tool module exports `definitions` (array) and `handlers` (object). Tools c
 // src/tools/mymodule.js
 import { getSiteConfig } from "../lib/config.js";
 import { resolveBackend } from "../lib/backends/index.js";
-import { resolveSecurityConfig, assertReadAllowed } from "../lib/security.js";
-import { toolResult } from "../lib/errors.js";
+import { resolveSecurityConfig, assertReadAllowed, redactCanonicalEntity } from "../lib/security.js";
 
 async function myTool({ site: siteName, entityType, bundle }) {
   const site = getSiteConfig(siteName);
@@ -234,8 +233,10 @@ async function myTool({ site: siteName, entityType, bundle }) {
   assertReadAllowed(sec, entityType, bundle);
 
   const backend = await resolveBackend(site);
-  const result  = await backend.list({ entityType, bundle, page: { limit: 50, offset: 0 } });
-  return toolResult(result); // canonical entities, redaction applied by the tool
+  const result  = await backend.listEntities({ entityType, bundle, page: { limit: 50, offset: 0 } });
+  // Redact in the handler. callTool wraps this payload once (JSON text +
+  // structuredContent) and attaches `_target`.
+  return result.entities.map((e) => redactCanonicalEntity(e, sec, entityType));
 }
 
 export const definitions = [{
@@ -273,10 +274,11 @@ infer operation (read/write/delete/graphql) from tool name
       ▼
 handler(args)        ← entity-type/bundle checks on specialized + generic tools
                        (assertReadAllowed / assertWriteAllowed / assertDeleteAllowed)
+                     ← field redaction (redactCanonicalEntity) before returning
       │              ← backend capability checks (write/delete gated)
       ▼
-toolResult(data)     ← field redaction applied before returning (JSON:API-shaped paths)
-                     ← `_target` { name, baseUrl, source } attached (#167)
+toolResult(data)     ← callTool wraps the handler payload (JSON text + structuredContent)
+                     ← `_target` { name, baseUrl, source } attached
 ```
 
 Writes that omit `site` when more than one site is configured are refused

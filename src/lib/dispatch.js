@@ -13,7 +13,7 @@ import { getSiteConfig, listSiteNames } from "./config.js";
 import { resolveSecurityConfig, assertNotReadOnly,
   assertDestructiveAllowed, assertGraphqlMutationAllowed,
   SecurityError } from "./security.js";
-import { toolError, toolResult } from "./errors.js";
+import { toolError, toolResult, toolResultData } from "./errors.js";
 import { BackendCapabilityError, BackendResolutionError } from "./backends/errors.js";
 import { inferOperation, isWriteLikeCall } from "./operations.js";
 import {
@@ -399,6 +399,8 @@ export async function callTool(name, args, context = {}) {
 /**
  * Run a read tool through {@link callTool} and unwrap the MCP envelope.
  * `resources/read` uses this so those URIs cannot skip middleware.
+ * Success prefers `structuredContent` via {@link toolResultData}; isError
+ * still unwraps the text envelope (deny paths have no structuredContent).
  *
  * @param {string} name Tool name.
  * @param {object} args Tool arguments.
@@ -411,9 +413,11 @@ export async function invokeReadTool(name, args, context = {}) {
   if (result?.isError) {
     throw new Error(result.content?.[0]?.text ?? `Tool "${name}" failed`);
   }
-  const text = result?.content?.[0]?.text;
-  if (typeof text !== "string") {
+  const data = toolResultData(result);
+  // structuredContent: null is a valid payload (e.g. get-by-id miss).
+  // toolResultData returns null (never undefined) when both are absent.
+  if (result?.structuredContent === undefined && data === null) {
     throw new Error(`Tool "${name}" returned no payload`);
   }
-  return JSON.parse(text);
+  return data;
 }
