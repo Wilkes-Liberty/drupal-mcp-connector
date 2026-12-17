@@ -1,5 +1,9 @@
 /**
- * Error utilities for consistent MCP tool error responses.
+ * MCP CallTool envelopes: toolResult / toolError / toolResultData.
+ *
+ * Handlers return a payload. callTool wraps once with toolResult (JSON text
+ * plus structuredContent). toolResultData unwraps that envelope, preferring
+ * structuredContent so resources/read does not depend on content[0].text.
  */
 
 /**
@@ -29,4 +33,35 @@ export function toolResult(data) {
     content: [{ type: "text", text: JSON.stringify(data, null, 2) }],
     structuredContent: data,
   };
+}
+
+/**
+ * Join text parts from an MCP tool result's `content` array.
+ * @param {object} result MCP tools/call result.
+ * @returns {string} Joined text content (empty string if none).
+ */
+function joinTextContent(result) {
+  if (!Array.isArray(result?.content)) return "";
+  return result.content
+    .filter((c) => c?.type === "text" && typeof c.text === "string")
+    .map((c) => c.text)
+    .join("\n");
+}
+
+/**
+ * Unwrap a CallTool result to the payload. Prefers `structuredContent` (what
+ * {@link toolResult} stamps) so callers such as `resources/read` do not depend
+ * on `content[0].text`. Otherwise parses joined text as JSON, and returns the
+ * raw text when it isn't JSON.
+ *
+ * @param {object} result MCP tools/call result.
+ * @returns {*} Parsed structured data, raw text, or null when empty.
+ */
+export function toolResultData(result) {
+  if (!result) return null;
+  if (result.structuredContent !== undefined) return result.structuredContent;
+  const text = joinTextContent(result);
+  if (!text) return null;
+  try { return JSON.parse(text); }
+  catch { return text; }
 }

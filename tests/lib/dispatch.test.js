@@ -1,6 +1,25 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 vi.mock("node-fetch", () => ({ default: vi.fn() }));
+// callTool always wraps with toolResult (text + structuredContent). These
+// modes let invokeReadTool tests prove structuredContent wins when text is
+// missing, and that an empty envelope is still a hard miss.
+const envelope = vi.hoisted(() => ({ mode: "default" }));
+vi.mock("../../src/lib/errors.js", async (orig) => {
+  const actual = await orig();
+  return {
+    ...actual,
+    toolResult(data) {
+      if (envelope.mode === "structured-only") {
+        return { structuredContent: data };
+      }
+      if (envelope.mode === "empty") {
+        return {};
+      }
+      return actual.toolResult(data);
+    },
+  };
+});
 vi.mock("../../src/lib/config.js", async (orig) => {
   const actual = await orig();
   return {
@@ -62,6 +81,7 @@ const notReady = (reason = "no_designated_consumer") => ({
 });
 
 beforeEach(() => {
+  envelope.mode = "default";
   vi.mocked(fetch).mockReset();
   clearGovernanceCache();
   resetDataFlowBudgets();
@@ -208,6 +228,26 @@ describe("invokeReadTool (resources/read)", () => {
     const payload = await invokeReadTool("drupal_list_sites", {});
     expect(payload.sites).toEqual(expect.arrayContaining(["gov", "open"]));
     expect(payload._target).toBeUndefined();
+  });
+
+  it("returns structuredContent when content[0].text is absent", async () => {
+    envelope.mode = "structured-only";
+    // Fail closed on the mock: if dispatch still used the real toolResult,
+    // this envelope would have text and the test would not be proving the
+    // structuredContent path.
+    const wrapped = await callTool("drupal_list_sites", {});
+    expect(wrapped).not.toHaveProperty("content");
+    expect(wrapped.structuredContent.sites).toEqual(expect.arrayContaining(["gov", "open"]));
+    const payload = await invokeReadTool("drupal_list_sites", {});
+    expect(payload.sites).toEqual(expect.arrayContaining(["gov", "open"]));
+  });
+
+  it("throws when the envelope has neither structuredContent nor text", async () => {
+    envelope.mode = "empty";
+    const wrapped = await callTool("drupal_list_sites", {});
+    expect(wrapped).toEqual({});
+    await expect(invokeReadTool("drupal_list_sites", {}))
+      .rejects.toThrow(/returned no payload/);
   });
 
   it("throws the callTool denial instead of returning an envelope", async () => {
