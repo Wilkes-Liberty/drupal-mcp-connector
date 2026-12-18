@@ -1,10 +1,9 @@
 /**
  * GraphQL result normalization.
  *
- * Single responsibility: convert a graphql_compose node object into the
- * shared CanonicalEntity shape, promoting base fields, collapsing entity
- * references into canonical relationship refs, and leaving everything else as
- * raw field values.
+ * Converts a graphql_compose node object into the shared CanonicalEntity
+ * shape, promoting base fields, collapsing entity references into canonical
+ * relationship refs, and leaving everything else as raw field values.
  */
 
 import { makeCanonicalEntity } from "../canonical.js";

@@ -1,10 +1,8 @@
 /**
  * HTTP request handler for the Streamable-HTTP MCP transport.
  *
- * Extracted from index.js so the routing/auth/health/404 behavior is unit
- * testable without standing up a real server. The entry point wires the bearer
- * check plus strict modern and sessionful legacy handler arms; tests inject
- * stubs around that same required pair.
+ * The entry point wires the bearer check plus strict modern and sessionful
+ * legacy handler arms; tests inject stubs around that same required pair.
  */
 
 import { randomUUID } from "node:crypto";

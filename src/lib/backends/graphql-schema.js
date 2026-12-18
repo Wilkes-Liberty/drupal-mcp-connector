@@ -1,10 +1,10 @@
 /**
  * GraphQL schema introspection and the queryable SchemaMap.
  *
- * Single responsibility: introspect a site's GraphQL schema once and build a
- * lookup from Drupal entityType/bundle to the graphql_compose query fields
- * (single + collection), field names, and field type kinds. The resolved map
- * is cached per site so introspection runs at most once per process per site.
+ * Introspects a site's GraphQL schema once and builds a lookup from Drupal
+ * entityType/bundle to the graphql_compose query fields (single + collection),
+ * field names, and field type kinds. The resolved map is cached per site so
+ * introspection runs at most once per process per site.
  */
 
 import { drupalGraphqlFetch } from "../drupal-fetch.js";

@@ -8,8 +8,8 @@
  * Both are regular content entities exposed over JSON:API, so they go through the
  * shared backend (no Drush bridge needed). Like the generic entities tools, each
  * handler asserts the appropriate read/write permission in-handler — the
- * name-prefix gating in index.js cannot infer the entity type from these tool
- * names — and read results pass through redactCanonicalEntity so the per-site
+ * name-prefix classifier in operations.js cannot infer the entity type from
+ * these tool names — and read results pass through redactCanonicalEntity so the per-site
  * security policy can strip protected fields before returning. Writes default to
  * whatever the bundle's default publish state is (we never force-publish).
  */
