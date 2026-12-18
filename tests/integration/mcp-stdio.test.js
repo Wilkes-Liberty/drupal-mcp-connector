@@ -39,6 +39,7 @@ describe("stdio transport integration", () => {
     expect(client.getServerVersion()).toMatchObject({
       name: "drupal-mcp-connector",
       title: "Drupal MCP Connector",
+      icons: [{ mimeType: "image/svg+xml", sizes: ["any"] }],
     });
     expect((await client.listTools()).tools.length).toBeGreaterThan(0);
     expect((await client.listResources()).resources.map((resource) => resource.uri)).toContain("drupal://sites");

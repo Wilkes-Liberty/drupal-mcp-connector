@@ -43,6 +43,9 @@ export function splitRoute(route) {
 export function requestForRoute(route) {
   const { method, path } = splitRoute(route);
   if (path === "/health") return healthGet();
+  if (path === "/icon.svg" || path === "/favicon.ico") {
+    return { method: "GET", path, headers: { accept: "image/svg+xml" } };
+  }
   if (path.startsWith("/.well-known/")) return resourceMetadataGet(path);
   if (path === "/usage") return usageGet();
   if (path === "/assessor") return assessorGet();

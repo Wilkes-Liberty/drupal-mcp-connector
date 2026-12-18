@@ -2,7 +2,7 @@
  * Process-local Prometheus metrics for the hosted HTTP surface (DEV-863).
  *
  * Closed label sets only: route (`/mcp`, `/health`, `/well-known`,
- * `/unknown`) and status, plus deny reason from the audit code list.
+ * `/icon`, `/unknown`) and status, plus deny reason from the audit code list.
  * Counters never carry principals, subjects, client ids, tokens, tenants,
  * or IP addresses. Extra fields on `finishRequest` are ignored.
  */
@@ -10,7 +10,7 @@
 import { classifyHttpAuditCode, requestHasAuthorization } from "./http-audit.js";
 
 /** Closed route labels. Query strings and arbitrary paths never appear. */
-const METRICS_ROUTES = Object.freeze(["/mcp", "/health", "/well-known", "/unknown"]);
+const METRICS_ROUTES = Object.freeze(["/mcp", "/health", "/well-known", "/icon", "/unknown"]);
 
 /**
  * Map a request path to a closed metrics route label.
@@ -20,13 +20,14 @@ const METRICS_ROUTES = Object.freeze(["/mcp", "/health", "/well-known", "/unknow
  */
 export function metricsRoute(path) {
   const raw = String(path || "").split("?")[0];
-  const [mcp, health, wellKnown, unknown] = METRICS_ROUTES;
+  const [mcp, health, wellKnown, icon, unknown] = METRICS_ROUTES;
   if (raw === mcp) return mcp;
   if (raw === health) return health;
   if (raw === "/.well-known/oauth-protected-resource"
     || raw.startsWith("/.well-known/oauth-protected-resource/")) {
     return wellKnown;
   }
+  if (raw === "/icon.svg" || raw === "/favicon.ico") return icon;
   return unknown;
 }
 

@@ -165,7 +165,8 @@ resource-server config stays the local operator. A loopback bind that sets
 to start. The scope-table gate still applies on any network listener.
 
 `/health` stays open as a liveness probe (`{status: "ok"}`) and does
-not expose a tool catalog. Missing a required scope is `403` with
+not expose a tool catalog. `GET /icon.svg` and `GET /favicon.ico` stay
+open as the static Drupal drop and do not expose tool data. Missing a required scope is `403` with
 `error="insufficient_scope"`.
 
 `GET /ready` and `GET /metrics` are not served on the public listener

@@ -173,11 +173,14 @@ describe("HTTP handler — unauthenticated network bind (DEV-845)", () => {
 });
 
 describe("unauthenticated route allowlist", () => {
-  it("names only health and RFC 9728 metadata as open", () => {
+  it("names only health, RFC 9728 metadata, and the Drupal drop as open", () => {
     expect(isUnauthenticatedRoute("GET", "/health")).toBe(true);
     expect(isUnauthenticatedRoute("GET", "/health?ready=1")).toBe(true);
     expect(isUnauthenticatedRoute("GET", "/.well-known/oauth-protected-resource")).toBe(true);
     expect(isUnauthenticatedRoute("GET", "/.well-known/oauth-protected-resource/mcp")).toBe(true);
+    expect(isUnauthenticatedRoute("GET", "/icon.svg")).toBe(true);
+    expect(isUnauthenticatedRoute("GET", "/favicon.ico")).toBe(true);
+    expect(isUnauthenticatedRoute("POST", "/icon.svg")).toBe(false);
     expect(isUnauthenticatedRoute("POST", "/health")).toBe(false);
     expect(isUnauthenticatedRoute("GET", "/mcp")).toBe(false);
     expect(isUnauthenticatedRoute("GET", "/nope")).toBe(false);

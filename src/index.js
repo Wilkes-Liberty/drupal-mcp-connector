@@ -20,6 +20,9 @@
  *   MCP_AUTH_TOKEN    Removed in 4.0.0 (#231); setting it is fatal at startup
  *   MCP_RESOURCE_ISSUER / MCP_RESOURCE_AUDIENCE / MCP_RESOURCE
  *                     Inbound OAuth resource-server (required beyond loopback)
+ *   MCP_RESOURCE_NAME Display name on the handshake and RFC 9728 resource_name.
+ *                     Unset keeps "Drupal MCP Connector". Hosted processes set
+ *                     Drupal, Drupal staging, or Drupal dev.
  *   MCP_BIND_HOST     Bind address for https mode when TLS is present
  *                     (default: "0.0.0.0"; ignored without TLS, which forces loopback)
  *   MCP_RATE_LIMIT    Max /mcp requests per window per client address

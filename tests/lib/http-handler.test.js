@@ -143,6 +143,25 @@ describe("createMcpRequestHandler", () => {
     expect(legacyHandler).not.toHaveBeenCalled();
   });
 
+  it("serves the Drupal drop without a token", async () => {
+    const h = createMcpRequestHandler({
+      checkAuth: () => false,
+      modernHandler: vi.fn(),
+      legacyHandler,
+    });
+    for (const path of ["/icon.svg", "/favicon.ico"]) {
+      const res = mockRes();
+      await h(req("GET", path), res);
+      expect(res.statusCode).toBe(200);
+      expect(res.headers["Content-Type"]).toBe("image/svg+xml");
+      expect(res.body).toContain("fill=\"#009CDE\"");
+      expect(res.body).not.toContain("<script");
+    }
+    const refused = mockRes();
+    await h(req("POST", "/icon.svg"), refused);
+    expect(refused.statusCode).toBe(401);
+  });
+
   it("serves /health as JSON without tool data", async () => {
     const res = mockRes();
     await handler(req("GET", "/health"), res);

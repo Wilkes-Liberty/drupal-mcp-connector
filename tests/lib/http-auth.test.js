@@ -139,11 +139,13 @@ describe("WWW-Authenticate and protected-resource metadata", () => {
       resource,
       authorizationServers: ["https://idp.example.com"],
       scopesSupported: ["mcp_read"],
+      resourceName: "Drupal",
     })).toEqual({
       resource,
       authorization_servers: ["https://idp.example.com"],
       bearer_methods_supported: ["header"],
       scopes_supported: ["mcp_read"],
+      resource_name: "Drupal",
     });
   });
 });

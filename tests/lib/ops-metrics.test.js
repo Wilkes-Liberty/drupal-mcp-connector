@@ -36,6 +36,8 @@ describe("metricsRoute", () => {
     expect(metricsRoute("/mcp")).toBe("/mcp");
     expect(metricsRoute("/health?ready=1")).toBe("/health");
     expect(metricsRoute("/.well-known/oauth-protected-resource/mcp")).toBe("/well-known");
+    expect(metricsRoute("/icon.svg")).toBe("/icon");
+    expect(metricsRoute("/favicon.ico")).toBe("/icon");
     expect(metricsRoute("/ready")).toBe("/unknown");
     expect(metricsRoute("/metrics")).toBe("/unknown");
     expect(metricsRoute("/nope?sub=agent-secret-sub")).toBe("/unknown");

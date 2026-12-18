@@ -35,6 +35,11 @@ import {
 } from "./http-transport.js";
 import { LOCAL_OPERATOR, runWithIdentity } from "./principal.js";
 import { principalContextFromIdentity } from "./principal-context.js";
+import {
+  BRAND_FAVICON_PATH,
+  BRAND_ICON_PATH,
+  drupalDropSvg,
+} from "./presentation.js";
 
 /**
  * Routes that may be reached without a resolved identity. Health is a mesh
@@ -46,6 +51,8 @@ import { principalContextFromIdentity } from "./principal-context.js";
 const UNAUTHENTICATED_ROUTES = Object.freeze([
   Object.freeze({ method: "GET", path: "/health" }),
   Object.freeze({ method: "GET", path: "/.well-known/oauth-protected-resource" }),
+  Object.freeze({ method: "GET", path: BRAND_ICON_PATH }),
+  Object.freeze({ method: "GET", path: BRAND_FAVICON_PATH }),
 ]);
 
 /** Same bound as the outbound server-tools session cache in server-tools.js. */
@@ -370,6 +377,8 @@ export function createLegacySessionHandler({
  *   - `GET /health` — unauthenticated liveness probe (`{status: "ok"}`).
  *     No tool catalog or count (DEV-845).
  *   - `GET /.well-known/oauth-protected-resource[/…]` — RFC 9728 metadata.
+ *   - `GET /icon.svg` and `GET /favicon.ico` — the Drupal drop. Static brand
+ *     asset, no tool data, so a client can show it before sign-in.
  *   - `GET /ready` and `GET /metrics` — not served here (DEV-863). They
  *     exist only on the mesh-only ops listener. This handler keeps its
  *     normal 401 (no identity) / 404 (after auth).
@@ -679,6 +688,15 @@ export function createMcpRequestHandler({
       if (path === "/health") {
         res.writeHead(200, { "Content-Type": "application/json" })
           .end(JSON.stringify({ status: "ok" }));
+        return;
+      }
+      if (path === BRAND_ICON_PATH || path === BRAND_FAVICON_PATH) {
+        res.writeHead(200, {
+          "Content-Type": "image/svg+xml",
+          "Cache-Control": "public, max-age=86400",
+          "X-Content-Type-Options": "nosniff",
+          "Content-Security-Policy": "default-src 'none'; style-src 'none'; script-src 'none'",
+        }).end(drupalDropSvg());
         return;
       }
       if (!protectedResource) {
