@@ -24,6 +24,8 @@ const { MCP_HTTP_METHODS, MCP_HTTP_PATH, isUnauthenticatedRoute } = httpHandler;
 const PUBLIC_GET_CANDIDATES = Object.freeze([
   "/health",
   "/.well-known/oauth-protected-resource",
+  "/icon.svg",
+  "/favicon.ico",
 ]);
 const { EDGE_NORTHBOUND_AUX_ROUTES } = relayEdge;
 

@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from "vitest";
-import { clientHeaders, CLIENT_NAME, CLIENT_TITLE, CLIENT_VERSION, SERVER_INFO, resolveApiToken, resolveOauth, assertSecureAuth } from "../../src/lib/config.js";
+import { clientHeaders, CLIENT_NAME, CLIENT_TITLE, CLIENT_VERSION, SERVER_INFO, resourceDisplayName, serverInfo, resolveApiToken, resolveOauth, assertSecureAuth } from "../../src/lib/config.js";
 import { SecurityError } from "../../src/lib/security.js";
 
 const ORIG = process.env.MCP_CLIENT_ID;
@@ -24,13 +24,33 @@ describe("clientHeaders", () => {
 });
 
 describe("SERVER_INFO", () => {
-  it("keeps the protocol name and advertises the product title", () => {
-    expect(SERVER_INFO).toEqual({
-      name: "drupal-mcp-connector",
-      title: CLIENT_TITLE,
-      version: CLIENT_VERSION,
-    });
+  it("keeps the protocol name and advertises the product title and Drupal drop", () => {
+    const info = serverInfo({});
+    expect(info.name).toBe("drupal-mcp-connector");
+    expect(info.title).toBe("Drupal MCP Connector");
+    expect(info.version).toBe(CLIENT_VERSION);
     expect(CLIENT_TITLE).toBe("Drupal MCP Connector");
+    expect(info.icons).toHaveLength(1);
+    expect(info.icons[0].mimeType).toBe("image/svg+xml");
+    expect(info.icons[0].sizes).toEqual(["any"]);
+    expect(info.icons[0].src.startsWith("data:image/svg+xml,")).toBe(true);
+    expect(info.icons[0].src).toContain("%23009CDE");
+    expect(SERVER_INFO.name).toBe(CLIENT_NAME);
+    expect(SERVER_INFO.version).toBe(CLIENT_VERSION);
+  });
+
+  it("uses MCP_RESOURCE_NAME for the hosted display name", () => {
+    expect(resourceDisplayName({ MCP_RESOURCE_NAME: "Drupal" })).toBe("Drupal");
+    expect(resourceDisplayName({ MCP_RESOURCE_NAME: "Drupal staging" })).toBe("Drupal staging");
+    expect(resourceDisplayName({ MCP_RESOURCE_NAME: "Drupal dev" })).toBe("Drupal dev");
+    expect(serverInfo({ MCP_RESOURCE_NAME: "Drupal staging" }).title).toBe("Drupal staging");
+  });
+
+  it("refuses a display name that is not a short product name", () => {
+    expect(() => resourceDisplayName({ MCP_RESOURCE_NAME: "Grok Bot MCP — public PKCE" }))
+      .toThrow(/MCP_RESOURCE_NAME/);
+    expect(() => resourceDisplayName({ MCP_RESOURCE_NAME: "Drupal\nstaging" }))
+      .toThrow(/MCP_RESOURCE_NAME/);
   });
 });
 

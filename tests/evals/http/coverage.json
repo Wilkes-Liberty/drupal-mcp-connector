@@ -130,7 +130,9 @@
     "DELETE /mcp": "T1",
     "GET /.well-known/oauth-protected-resource": "T16",
     "GET /assessor": "T8",
+    "GET /favicon.ico": "T16",
     "GET /health": "T16",
+    "GET /icon.svg": "T16",
     "GET /mcp": "T1",
     "GET /usage": "T8",
     "POST /mcp": "T1"

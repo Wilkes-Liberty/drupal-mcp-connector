@@ -14,6 +14,7 @@ import { SecurityError }                 from "./security.js";
 import { getAccessToken }                from "./oauth.js";
 import { getPkceToken, validatePkceConfig } from "./pkce-login.js";
 import { assertGrantKeyKinds, warnUntypedGrantKeys } from "./grant-row.js";
+import { brandIcon, DEFAULT_RESOURCE_NAME, resourceDisplayName } from "./presentation.js";
 
 function validateSitePkce(site) {
   if (!site.pkce) return;
@@ -29,22 +30,33 @@ const pkg = JSON.parse(readFileSync(new URL("../../package.json", import.meta.ur
 /** npm / protocol machine name. Public identifier — not the display name. */
 export const CLIENT_NAME = "drupal-mcp-connector";
 
-/** Human-readable product name for docs and MCP `serverInfo.title`. */
-export const CLIENT_TITLE = "Drupal MCP Connector";
+/** Human-readable product name for docs and the default MCP `serverInfo.title`. */
+export const CLIENT_TITLE = DEFAULT_RESOURCE_NAME;
+
+export { resourceDisplayName };
 
 /** Connector version, sourced from package.json so it never drifts out of sync. */
 export const CLIENT_VERSION = pkg.version;
 
 /**
  * MCP Implementation advertised in the handshake.
- * `name` is the protocol identifier; `title` is the display name.
- * @type {{name: string, title: string, version: string}}
+ * `name` is the protocol identifier; `title` is the display name
+ * (`MCP_RESOURCE_NAME`, or {@link CLIENT_TITLE}). `icons` is the Drupal drop.
+ *
+ * @param {NodeJS.ProcessEnv} [env]
+ * @returns {{name: string, title: string, version: string, icons: Array<{src: string, mimeType: string, sizes: string[]}>}}
  */
-export const SERVER_INFO = {
-  name: CLIENT_NAME,
-  title: CLIENT_TITLE,
-  version: CLIENT_VERSION,
-};
+export function serverInfo(env = process.env) {
+  return {
+    name: CLIENT_NAME,
+    title: resourceDisplayName(env),
+    version: CLIENT_VERSION,
+    icons: [brandIcon()],
+  };
+}
+
+/** Handshake identity for this process. Read once at startup. */
+export const SERVER_INFO = serverInfo();
 
 /**
  * Identity headers sent on every outbound Drupal request. Lets governance layers

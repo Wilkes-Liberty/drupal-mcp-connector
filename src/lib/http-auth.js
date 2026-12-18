@@ -31,6 +31,7 @@ import { createRemoteJWKSet, customFetch, decodeProtectedHeader, jwtVerify } fro
 import { resolveConfiguredOrigins } from "./http-transport.js";
 import { freezeKeyClaims } from "./principal-context.js";
 import { assertTestOnly } from "./test-only.js";
+import { resourceDisplayName } from "./presentation.js";
 
 /** Inbound IdP HTTP timeout (discovery / JWKS). Matches Drupal/Drush outbound HTTP. */
 export const INBOUND_IDP_TIMEOUT_MS = 30_000;
@@ -294,12 +295,14 @@ export function protectedResourceMetadata({
   resource,
   authorizationServers,
   scopesSupported = [],
+  resourceName = resourceDisplayName(),
 }) {
   return {
     resource,
     authorization_servers: [...authorizationServers],
     bearer_methods_supported: ["header"],
     scopes_supported: [...scopesSupported],
+    resource_name: resourceName,
   };
 }
 

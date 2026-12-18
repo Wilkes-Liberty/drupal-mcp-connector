@@ -1,6 +1,6 @@
 /**
- * T16: unauthenticated allow twins for `/health` and RFC 9728 metadata.
- * Deny twin: T1 (those paths are the only unauthenticated routes).
+ * T16: unauthenticated allow twins for `/health`, RFC 9728 metadata, and the
+ * Drupal drop. Deny twin: T1 (MCP methods stay authenticated).
  *
  * Mutant: isUnauthenticatedRouteFn always false, so both become 401.
  */
