@@ -1,10 +1,10 @@
 /**
  * HTTPS transport startup used by `src/index.js`.
  *
- * Extracted so evals and tests can drive the same inbound-mode decision,
- * resource-server wiring, handler assembly, and listen/exit path the
- * process uses — without importing the CLI entry (which would start
- * stdio). Optional hooks are unused in production.
+ * Evals and tests can drive the same inbound-mode decision, resource-server
+ * wiring, handler assembly, and listen/exit path the process uses — do not
+ * import the CLI entry (which would start stdio). Optional hooks are unused
+ * in production.
  */
 
 import { createServer as createHttpsServer } from "node:https";

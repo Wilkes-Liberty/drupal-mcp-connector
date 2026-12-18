@@ -3,8 +3,8 @@
  *
  * User CRUD plus role listing, backend-agnostic. Because user records are PII,
  * each handler asserts read/write access against the per-site policy in-handler
- * (in addition to the name-prefix gating in index.js), and reads are redacted
- * via redactCanonicalEntity.
+ * (in addition to the name-prefix classifier in operations.js and dispatch.js
+ * middleware), and reads are redacted via redactCanonicalEntity.
  */
 
 import { getSiteConfig } from "../lib/config.js";

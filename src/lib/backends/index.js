@@ -1,11 +1,10 @@
 /**
  * Backend resolution and registry.
  *
- * Single responsibility: choose the concrete backend adapter for a site —
- * honoring an explicit `api` config first, otherwise running a one-time
- * capability probe — and cache the verdict per site so resolution happens
- * once. This is the only module that knows the protocol-name -> adapter-class
- * mapping.
+ * Chooses the concrete backend adapter for a site — honoring an explicit
+ * `api` config first, otherwise running a one-time capability probe — and
+ * caches the verdict per site so resolution happens once. This is the only
+ * module that knows the protocol-name -> adapter-class mapping.
  */
 
 import { drupalFetch } from "../drupal-fetch.js";

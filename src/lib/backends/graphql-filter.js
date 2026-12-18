@@ -1,11 +1,11 @@
 /**
  * Client-side filter and sort over canonical entities.
  *
- * Single responsibility: apply filter predicates and sort orders in JS for the
- * GraphQL backend, which cannot filter (and can only sort by a fixed enum of
- * keys) server-side. This runs over the bounded set of records the backend
- * already paged in (up to its client-record cap), which is why the results it
- * feeds are flagged `approximate`/`truncated` upstream.
+ * Applies filter predicates and sort orders in JS for the GraphQL backend,
+ * which cannot filter (and can only sort by a fixed enum of keys) server-side.
+ * This runs over the bounded set of records the backend already paged in (up
+ * to its client-record cap), which is why the results it feeds are flagged
+ * `approximate`/`truncated` upstream.
  */
 
 const BASE_GETTERS = new Map([

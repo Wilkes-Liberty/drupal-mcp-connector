@@ -1,9 +1,9 @@
 /**
  * Typed error classes for the backend abstraction layer.
  *
- * Single responsibility: give callers distinct, catchable error types for the
- * two backend-specific failure modes (unsupported operation vs. no usable
- * backend), separate from generic transport/HTTP errors.
+ * Callers get distinct, catchable error types for the two backend-specific
+ * failure modes (unsupported operation vs. no usable backend), separate from
+ * generic transport/HTTP errors.
  */
 
 /**

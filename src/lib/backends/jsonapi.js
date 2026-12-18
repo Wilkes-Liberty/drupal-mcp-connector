@@ -1,10 +1,10 @@
 /**
  * JSON:API backend adapter.
  *
- * Single responsibility: implement the full Backend interface (read + write +
- * delete) against Drupal core JSON:API, translating entity descriptors into
- * JSON:API query strings and JSON:API resources into the shared
- * CanonicalEntity shape. This is the read/write backend; GraphQL is read-only.
+ * Implements the full Backend interface (read + write + delete) against
+ * Drupal core JSON:API, translating entity descriptors into JSON:API query
+ * strings and JSON:API resources into the shared CanonicalEntity shape. This
+ * is the read/write backend; GraphQL is read-only.
  */
 
 import { drupalFetch, drupalUploadFile } from "../drupal-fetch.js";

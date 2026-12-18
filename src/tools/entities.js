@@ -3,8 +3,8 @@
  *
  * Type-agnostic CRUD plus schema/type discovery and a security summary. These
  * tools work with ANY Drupal entity type + bundle, so each handler asserts the
- * appropriate read/write/delete permission in-handler (the name-prefix gating
- * in index.js cannot know the entity type from the generic tool names). Reads
+ * appropriate read/write/delete permission in-handler (the name-prefix classifier
+ * in operations.js cannot know the entity type from the generic tool names). Reads
  * are redacted per the site policy.
  */
 

@@ -8,7 +8,7 @@
  * Policy: responses are raw GraphQL data — they do **not** pass connector entity
  * allowlists or field redaction (#142). Tools are gated by `allowGraphql`
  * (false outside the development preset unless opted in). Mutations also require
- * `allowGraphqlMutations` (enforced in the handler and by index.js middleware).
+ * `allowGraphqlMutations` (enforced in the handler and by dispatch.js middleware).
  *
  * Per-site config: set "graphqlEndpoint" to override "/graphql".
  * Auth reuses the same credentials as the JSON:API tools.

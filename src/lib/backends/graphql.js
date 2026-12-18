@@ -1,14 +1,13 @@
 /**
  * Read-only GraphQL backend adapter over graphql_compose.
  *
- * Single responsibility: implement the Backend interface against a
- * graphql_compose schema, returning the shared CanonicalEntity shape. This
- * backend is read-only — create/update/delete are capability-gated and throw
- * BackendCapabilityError. Because graphql_compose offers no server-side field
- * filtering and only a fixed enum of sort keys, arbitrary filters and
- * non-native sorts are evaluated client-side over a bounded page set, and the
- * results are flagged `approximate`/`truncated` so callers know totals/paging
- * are best-effort.
+ * Implements the Backend interface against a graphql_compose schema,
+ * returning the shared CanonicalEntity shape. This backend is read-only —
+ * create/update/delete are capability-gated and throw BackendCapabilityError.
+ * Because graphql_compose offers no server-side field filtering and only a
+ * fixed enum of sort keys, arbitrary filters and non-native sorts are
+ * evaluated client-side over a bounded page set, and the results are flagged
+ * `approximate`/`truncated` so callers know totals/paging are best-effort.
  */
 
 import { drupalGraphqlFetch } from "../drupal-fetch.js";
@@ -59,7 +58,6 @@ export class GraphqlBackend extends Backend {
   }
 
   /**
-   * Report capabilities: read-only, no count/filter, enum-only sort.
    * @returns {import("./backend-interface.js").Capabilities}
    */
   capabilities() {

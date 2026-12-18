@@ -1,11 +1,11 @@
 /**
  * GraphQL selection-set and query-document builders for graphql_compose.
  *
- * Single responsibility: turn a resolved SchemaEntry into a valid GraphQL
- * query string. The builders are type-aware so the generated selection only
- * requests fields the server can actually resolve (scalars are selected bare,
- * scalar-wrapper objects get a fixed sub-selection, entity references collapse
- * to `{ __typename id }`, and unknown wrappers are skipped to keep the query
+ * Turns a resolved SchemaEntry into a valid GraphQL query string. The
+ * builders are type-aware so the generated selection only requests fields the
+ * server can actually resolve (scalars are selected bare, scalar-wrapper
+ * objects get a fixed sub-selection, entity references collapse to
+ * `{ __typename id }`, and unknown wrappers are skipped to keep the query
  * valid).
  */
 

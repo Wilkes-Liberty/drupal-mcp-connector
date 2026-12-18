@@ -70,7 +70,6 @@ export class PrincipalKeyError extends Error {
  */
 export function isValidUtf8String(value) {
   if (typeof value !== "string") return false;
-  // Unpaired surrogates are the JS analog of PHP `mb_check_encoding` failure.
   return !/\p{Cs}/u.test(value)
     && Buffer.from(value, "utf8").toString("utf8") === value;
 }

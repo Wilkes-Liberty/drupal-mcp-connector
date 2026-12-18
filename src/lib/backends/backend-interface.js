@@ -1,11 +1,11 @@
 /**
  * Backend interface contract for the dual-protocol data layer.
  *
- * Single responsibility: define the abstract surface that every concrete
- * adapter (JsonApiBackend, GraphqlBackend) must implement so the rest of the
- * connector can read/write Drupal entities without knowing which protocol is
- * in use. Each method here throws until overridden; adapters override every
- * method and return the canonical shapes documented below.
+ * Every concrete adapter (JsonApiBackend, GraphqlBackend) must implement this
+ * abstract surface so the rest of the connector can read/write Drupal entities
+ * without knowing which protocol is in use. Each method here throws until
+ * overridden; adapters override every method and return the canonical shapes
+ * documented below.
  *
  * Canonical shapes referenced throughout:
  *   - QueryDescriptor: the entity descriptor used by list/count operations,
@@ -81,7 +81,7 @@ export class Backend {
    * Read the raw `path` field (alias/pid/langcode) and internal id of an entity,
    * for callers that must round-trip the alias `pid` on an in-place update (the
    * canonical entity only exposes `path.alias` as `url`). Optional capability:
-   * the default returns nulls so read-only/path-less backends are safe. See the 1.5.1 alias fix.
+   * the default returns nulls so read-only/path-less backends are safe.
    * @param {{entityType: string, bundle: string, id: string, resourceVersion?: string}} _ref
    * @returns {Promise<{alias: ?string, pid: ?(number|string), langcode: ?string, drupalId: ?(number|string), aliasId: ?string}>}
    */
