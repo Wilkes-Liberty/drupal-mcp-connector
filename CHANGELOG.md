@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.10.0] - 2026-12-18
+
+### Added
+- The handshake and RFC 9728 metadata advertise a display name and the Drupal drop. `MCP_RESOURCE_NAME` sets the name (default remains "Drupal MCP Connector"). `GET /icon.svg` and `GET /favicon.ico` serve the drop without a token. (#580)
+
+### Changed
+- `invokeReadTool` (used by `resources/read`) prefers `structuredContent` over parsing `content[0].text`. Built-in handlers return the payload; `callTool` wraps once. The Adding a Tool example matches that contract.
+
+### Docs
+- Correct source comments that pointed operation gating at `index.js`. Name-prefix classification lives in `operations.js`; middleware enforcement lives in `dispatch.js`.
+
 ## [5.9.1] - 2026-12-14
 
 ### Changed
