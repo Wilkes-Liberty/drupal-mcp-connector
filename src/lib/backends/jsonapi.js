@@ -473,7 +473,7 @@ export class JsonApiBackend extends Backend {
    * correct in-place alias *update* must round-trip the existing alias's `pid`
    * (Drupal `PathItem::postSave` creates a duplicate alias when `pid` is absent)
    * — so this method exposes it. Returns nulls for entities/backends without a
-   * path field. See the 1.5.1 alias fix.
+   * path field.
    *
    * Unpublished default / forward revisions often omit `pid` on the computed
    * `path` field even when a `path_alias` row exists. When the node numeric id

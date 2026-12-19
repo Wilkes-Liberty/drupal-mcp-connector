@@ -12,7 +12,7 @@ import {
   createPromptSurface,
 } from "../../src/lib/tool-prompts.js";
 
-// The 5 hand-authored workflow prompt names (from src/index.js) — the generated
+// The 5 hand-authored workflow prompt names — the generated
 // per-tool prompts must never collide with these.
 const WORKFLOW_PROMPT_NAMES = [
   "drupal-content-audit",
