@@ -1,8 +1,7 @@
 /**
  * Connector-authored workflow definitions (#333).
  *
- * Public names and steps match the previous hand-written prompts in
- * src/index.js. They go through the same loader as module workflows.
+ * They go through the same loader as module workflows.
  */
 
 const SITE = { name: "site", description: "Named site (omit for default)", required: false };
