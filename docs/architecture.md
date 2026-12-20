@@ -191,7 +191,7 @@ src/
 │   ├── config.js             # Config loading, site resolution, auth headers, token/secure-auth
 │   ├── canonical.js          # Canonical entity shape + normalization helpers
 │   ├── drupal-fetch.js       # Authenticated HTTP wrappers (JSON:API, GraphQL, file upload)
-│   ├── http-auth.js          # Bearer check for the HTTPS transport (timing-safe)
+│   ├── http-auth.js          # Inbound OAuth / RFC 7662 introspection + JWT/JWKS
 │   ├── http-handler.js       # Auth-first, bounded, explicit modern/legacy routing
 │   ├── mcp-server.js         # Shared transport-neutral MCP server factory
 │   ├── security.js           # Presets, assertions, field redaction
