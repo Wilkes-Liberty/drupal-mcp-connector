@@ -223,23 +223,23 @@ The connector currently delivers **124 tools across 28 modules**, **3 MCP resour
 - Canonical entity shape normalized across both backends; `_backend` field identifies the source
 - Capability gating: write/delete requests to read-only backends return a clear refusal
 - Multi-site support with named profiles and per-site authentication
-- Four security presets: `development`, `content-editor`, `auditor`, `production-strict`
+- Six security presets: `development`, `content-editor`, `config-editor`, `auditor`, `production-strict`, `write-plane`
 - Entity allow/deny lists, per-bundle operation rules, field-level PII redaction
 - `apiTokenEnv` and `requireSecureAuth` options for secrets-from-env and HTTPS enforcement
 - stdio transport (default, local subprocess) and HTTPS transport (multi-client, TLS required, port 3443 default)
 - `X-MCP-Client` header sent on every outbound request for server-side log attribution
+- Scheduler and Content Moderation tools for scheduled publish/unpublish and workflow state transitions
+- Published npm package (`drupal-mcp-connector`) with versioned releases, changelog, and semantic versioning
 
 ### Forward-Looking Roadmap
 
 The following represent intended directions, not committed release dates.
 
 - **Search API integration** — full-text search via Search API + Solr/Elasticsearch backends; faceted search across content types
-- **Scheduled publish / workflow transitions** — first-class support for Scheduler and Content Moderation state machines
 - **Cross-site fan-out** — parallel query execution across all named sites with merged, sorted results
 - **Persisted GraphQL queries** — register named queries server-side, reducing introspection overhead in production
 - **External integrations** — issue tracker bridging (create tickets from audit findings), analytics correlation, hosting platform APIs
 - **Expanded Drush bridge** — migration execution, queue workers, database updates
-- **Published npm package** — versioned releases with a changelog and semantic versioning
 
 ---
 
@@ -282,7 +282,7 @@ The connector sends an `X-MCP-Client` header on every request purely as a log la
 
 The connector is designed for defense-in-depth: hardening at the connector layer combined with authoritative enforcement at the Drupal layer when MCP Sentinel is installed.
 
-**Connector-side controls** include four named security presets (`development`, `content-editor`, `auditor`, `production-strict`) that constrain available operations without requiring per-tool configuration. Entity allow/deny lists restrict which resource types are accessible. Per-bundle operation rules control which CRUD operations are permitted on each content type. Field-level PII redaction strips configured fields from responses before they leave the connector. GraphQL mutation support can be gated independently of read access. Transport options include bind-address restriction, mandatory HTTPS (`requireSecureAuth`), and secrets loaded from environment variables (`apiTokenEnv`) rather than config files.
+**Connector-side controls** include six named security presets (`development`, `content-editor`, `config-editor`, `auditor`, `production-strict`, `write-plane`) that constrain available operations without requiring per-tool configuration. Entity allow/deny lists restrict which resource types are accessible. Per-bundle operation rules control which CRUD operations are permitted on each content type. Field-level PII redaction strips configured fields from responses before they leave the connector. GraphQL mutation support can be gated independently of read access. Transport options include bind-address restriction, mandatory HTTPS (`requireSecureAuth`), and secrets loaded from environment variables (`apiTokenEnv`) rather than config files.
 
 **Drupal-side enforcement** — when `drupal/mcp_sentinel` is installed — is the authoritative governance layer. Policy decisions are made based on the authenticated account's Drupal role and OAuth scopes; the connector cannot escalate beyond what the authenticated credential allows. All operations are logged with account attribution.
 

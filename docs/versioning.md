@@ -25,9 +25,9 @@ A change that breaks any of these is a **MAJOR** change:
   variable names and semantics.
 - **Transports & endpoints** — stdio transport, and the Streamable-HTTP
   endpoints (`/mcp`, `/health`) plus their auth/status-code contract.
-- **Security preset names** — `development`, `content-editor`, `auditor`,
-  `production-strict`, `write-plane` (semantics may *tighten* in a minor only if
-  it never grants more than before).
+- **Security preset names** — `development`, `content-editor`, `config-editor`,
+  `auditor`, `production-strict`, `write-plane` (semantics may *tighten* in a
+  minor only if it never grants more than before).
 - **Integration contract** — versioned independently; see
   [integration-contract.md](integration-contract.md) (currently 1.2).
 - **Adapter contracts** — versioned independently; see
