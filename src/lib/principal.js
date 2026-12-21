@@ -26,9 +26,9 @@ import { principalGrantRow } from "./grant-row.js";
 const identityStore = new AsyncLocalStorage();
 
 /**
- * Explicit local-operator principal for loopback HTTP (shared-bearer or
- * unauthenticated). Distinct from `null`, which is stdio — and, on a
- * network surface, an unresolved principal that must not dispatch.
+ * Explicit local-operator principal for loopback HTTP (unauthenticated).
+ * Distinct from `null`, which is stdio — and, on a network surface, an
+ * unresolved principal that must not dispatch.
  */
 export const LOCAL_OPERATOR = Object.freeze({ localOperator: true });
 
@@ -700,5 +700,3 @@ export function filterPromptsByPrincipal(prompts, identity, visibleTools) {
     return visible.has(toolName);
   });
 }
-
-export { principalGrantRow };
