@@ -37,7 +37,7 @@ const DEFAULT_ALIAS_LANGCODE = "en";
  * Resolve the `path` attribute to send on an alias-aware node write so the alias
  * actually persists, and decide whether a rename redirect is needed.
  *
- * The bug (fixed in 1.5.1): JSON:API deserializes `{ alias, pathauto }` onto the node's
+ * The bug: JSON:API deserializes `{ alias, pathauto }` onto the node's
  * `path` field, dropping the existing alias's `pid`; Drupal's `PathItem::postSave`
  * then *creates a duplicate* `path_alias` (the older one stays canonical) instead
  * of updating in place. The fix is to round-trip the existing `pid` so the update
@@ -422,7 +422,7 @@ async function createNode({ site: siteName, type, title, body, summary, format, 
     return summaryWrite.deprecated && bodyAttr ? attachSummaryDeprecation(preview) : preview;
   }
   // Alias handling: an explicit `path.alias` is set as a manual alias; otherwise
-  // `path` is omitted so pathauto generates the alias (see the 1.5.1 alias fix).
+  // `path` is omitted so pathauto generates the alias.
   const { pathAttr } = await resolvePathWrite({ backend, type, id: null, providedPath: attributes.path, isCreate: true });
   if (pathAttr === undefined) delete attributes.path;
   else attributes.path = pathAttr;
@@ -527,7 +527,7 @@ async function updateNode({ site: siteName, type, id, title, body, summary, form
     };
     return summaryWrite.deprecated && bodyAttr ? attachSummaryDeprecation(preview) : preview;
   }
-  // Alias handling (1.5.1 alias fix): an explicit `path.alias` is set in place by
+  // Alias handling: an explicit `path.alias` is set in place by
   // round-tripping the existing alias's pid (no duplicate); a path-less update
   // re-pins the current alias *with its pid* so the save can't revert/duplicate
   // it. A rename (alias changed) also gets a 301 redirect from the old path.
@@ -574,7 +574,7 @@ async function updateNode({ site: siteName, type, id, title, body, summary, form
 
 /**
  * Permanently delete a node. The destructive-allowed assertion is applied
- * upstream by the security middleware in index.js.
+ * upstream by the security middleware.
  *
  * @param {object} args - { site?, type, id }.
  * @returns {Promise<{success: boolean, deletedId: string}>}
