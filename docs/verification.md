@@ -47,7 +47,14 @@ These read the configuration a clean install ships with, so they run in CI.
 ## Live checks (opt-in, `--live`)
 
 These prove the same claims against a running target, using the site's own
-credentials from the environment.
+credentials from the environment. Live verify mints only client-credentials
+tokens. A browser sign-in (PKCE) site still appears on the evidence subject
+with `signIn: "browser"` and the configured browser scope list. Token-gated
+live checks (`principal_auth`, `source_governance`, `entitlement_filtering`,
+`target_resolution`, and the negative probes) are **not applicable** for that
+sign-in mode: they are not run against an empty client-credentials grant, and
+they do not fail the run. Transport still runs. Use a client-credentials site
+to exercise minted-token live checks.
 
 | Check | What it proves |
 |---|---|
@@ -129,6 +136,11 @@ carries:
 
 A site with no OAuth block at all (a plain `apiTokenEnv` install) is unaffected:
 it has no scope vocabulary to name, and its security preset decides alone.
+
+A browser sign-in site names its scopes on the `pkce` block. Live
+`drupal-mcp-verify` reports that configured list on the evidence subject. It
+does not mint a PKCE session and does not treat a missing `oauth.scopes` array
+as an empty grant for the entitlement probe.
 
 ## Managed residuals
 

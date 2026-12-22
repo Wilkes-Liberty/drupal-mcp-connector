@@ -129,7 +129,12 @@ describe("verifyLive — a healthy governed target", () => {
   it("produces evidence naming the target and the connector version", async () => {
     const result = await run();
     expect(result.mode).toBe("live");
-    expect(result.subject).toMatchObject({ site: "production", host: "drupal.example.com" });
+    expect(result.subject).toMatchObject({
+      site: "production",
+      host: "drupal.example.com",
+      signIn: "client_credentials",
+      scopes: ["mcp_read", "mcp_write"],
+    });
     expect(result.connectorVersion).toMatch(/^\d+\.\d+\.\d+/);
     expect(result.generatedAt).toBe("2026-08-15T12:00:00.000Z");
     expect(result.residuals.some((r) => r.id === "prompt_injection")).toBe(true);
@@ -695,5 +700,112 @@ describe("verifyLive — a server failure is not a refusal (#361)", () => {
     // A missing token is still a failure, not a skip.
     const noToken = await run({}, { token: () => reply(401, {}), readinessAnonymous: () => reply(500, {}) });
     expect(statusOf(noToken, "principal_auth")).toBe("fail");
+  });
+});
+
+describe("verifyLive — browser sign-in (PKCE)", () => {
+  /**
+   * Live verify mints only client-credentials tokens. A browser site has a
+   * configured scope list but no mintable principal, so the report must name
+   * those scopes and must not treat their absence on the oauth block as an
+   * empty grant (DEV-1940).
+   */
+  const browserSite = (over = {}) => site({
+    oauth: undefined,
+    pkce: {
+      issuer: "https://login.example.com",
+      resource: "https://drupal.example.com",
+      clientId: "browser-agent",
+      redirectUri: "http://127.0.0.1:8765/callback",
+      scopes: ["mcp_read"],
+    },
+    ...over,
+  });
+
+  const runBrowser = (over = {}, transportOverrides = {}, callTool = refusingCallTool, listTools = listsConfigSet) =>
+    verifyLive(browserSite(over), {
+      transport: scriptedTransport(transportOverrides),
+      callTool,
+      listTools,
+      contentTarget: CONTENT_TARGET,
+      now: () => new Date("2026-08-15T12:00:00Z"),
+    });
+
+  it("reports the configured browser scopes and sign-in mode, not an empty oauth list", async () => {
+    const result = await runBrowser();
+    expect(result.subject).toMatchObject({
+      site: "production",
+      host: "drupal.example.com",
+      signIn: "browser",
+      scopes: ["mcp_read"],
+    });
+  });
+
+  it("does not mint a client-credentials token or call the token endpoint", async () => {
+    const transport = scriptedTransport();
+    await verifyLive(browserSite(), {
+      transport,
+      callTool: refusingCallTool,
+      listTools: listsConfigSet,
+      now: () => new Date("2026-08-15T12:00:00Z"),
+    });
+    expect(transport.calls.some((call) => call.url.includes("/oauth/token"))).toBe(false);
+  });
+
+  it("marks live principal, entitlement and probe checks not-applicable instead of probing an empty grant", async () => {
+    let called = false;
+    const result = await runBrowser({}, {}, async () => { called = true; });
+    expect(called).toBe(false);
+    for (const id of [
+      "principal_auth",
+      "source_governance",
+      "entitlement_filtering",
+      "target_resolution",
+      "probe_mass_read",
+      "probe_config_change",
+      "probe_content_edit",
+    ]) {
+      expect(statusOf(result, id), id).toBe(NOT_APPLICABLE);
+      expect(findingsOf(result, id).join(" ")).toMatch(/live scope verification is not available for browser sign-in/i);
+    }
+    expect(statusOf(result, "transport")).toBe("pass");
+    expect(statusOf(result, "entitlement_filtering")).not.toBe("pass");
+    expect(statusOf(result, "entitlement_filtering")).not.toBe("skipped");
+  });
+
+  it("does not treat a missing oauth scope list as a write-capable empty grant", async () => {
+    const result = await runBrowser({ pkce: {
+      issuer: "https://login.example.com",
+      resource: "https://drupal.example.com",
+      clientId: "browser-agent",
+      redirectUri: "http://127.0.0.1:8765/callback",
+      scopes: ["mcp_read"],
+    } });
+    expect(statusOf(result, "probe_content_edit")).toBe(NOT_APPLICABLE);
+    expect(statusOf(result, "probe_content_edit")).not.toBe("pass");
+    expect(statusOf(result, "probe_content_edit")).not.toBe("fail");
+  });
+
+  it("still reports configured browser scopes when that list is empty, without running entitlement", async () => {
+    let called = false;
+    const result = await runBrowser({ pkce: { scopes: [] } }, {}, async () => { called = true; });
+    expect(result.subject.scopes).toEqual([]);
+    expect(result.subject.signIn).toBe("browser");
+    expect(called).toBe(false);
+    expect(statusOf(result, "entitlement_filtering")).toBe(NOT_APPLICABLE);
+  });
+
+  it("does not score an unauthenticated mass-read 401 as a live refusal for a browser site", async () => {
+    const result = await runBrowser({}, { massRead: () => reply(401, { error: "unauthorized" }) });
+    expect(statusOf(result, "probe_mass_read")).toBe(NOT_APPLICABLE);
+    expect(statusOf(result, "probe_mass_read")).not.toBe("pass");
+  });
+
+  it("keeps a client-credentials site on the minted-token path", async () => {
+    const result = await run();
+    expect(result.subject.signIn).toBe("client_credentials");
+    expect(statusOf(result, "principal_auth")).toBe("pass");
+    expect(statusOf(result, "entitlement_filtering")).toBe("pass");
+    expect(statusOf(result, "probe_mass_read")).toBe("pass");
   });
 });
