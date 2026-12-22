@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.10.1] - 2026-12-21
+
+### Changed
+- Stop re-exporting `principalGrantRow` from `principal.js` and describe `LOCAL_OPERATOR` as unauthenticated loopback after 4.0.0.
+
+### Fixed
+- Use browser sign-in scope configuration for local scope checks and capability summaries. Missing or malformed browser scopes remain denied, and read-only sessions do not claim write or configuration capabilities. Exact-match scope rules still apply to browser sessions: a write scope does not satisfy a distinct read scope. `drupal-mcp-verify` treats a browser sign-in site as governed, so it reports a missing `requireSecureAuth` or `requireGovernance`, and it no longer reports such a site as having no credential.
+
+### Docs
+- Correct leftover source comments that still pointed gating or workflow prompts at `index.js`, and drop release-tag asides from alias-pid comments.
+- Align versioning, whitepaper, and architecture docs with the six shipped security presets, Scheduler/Content Moderation tools, the published npm package, and inbound OAuth RFC 7662 introspection.
+
 ## [5.10.0] - 2026-12-18
 
 ### Added
