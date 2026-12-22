@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { verifyStatic, STATIC_CHECKS, RESIDUALS, NOT_APPLICABLE } from "../../src/lib/verify.js";
+import { MIXED_AUTH_MODE_ERROR } from "../../src/lib/config.js";
 
 /**
  * A config whose every site passes: reserved hostnames, OAuth with named
@@ -333,6 +334,83 @@ describe("verifyStatic — browser sign-in sites are governed", () => {
     const result = run(browserConfig({ requireGovernance: false }));
     expect(statusOf(result, "source_governance")).toBe("fail");
     expect(detailOf(result, "source_governance").join(" ")).toContain("prod");
+  });
+});
+
+/** A complete PKCE block the runtime would accept on its own. */
+const validBrowserPkce = {
+  issuer: "https://login.example.com",
+  resource: "https://drupal.example.com",
+  clientId: "browser-agent",
+  redirectUri: "http://127.0.0.1:8765/callback",
+  scopes: ["mcp_read"],
+};
+
+// Failure mode: combining OAuth client credentials with browser sign-in is a
+// shape the runtime refuses. Static verify must report that refusal first and
+// must not score the mixed site as a passing scoped or governed install.
+describe("verifyStatic — mixed OAuth and browser sign-in (DEV-1941)", () => {
+  const mixedOnly = () => {
+    const config = secureConfig();
+    delete config.sites.dev;
+    config.sites.prod.pkce = { ...validBrowserPkce };
+    return config;
+  };
+
+  it("refuses mixed OAuth + browser sign-in before judging scopes or governance", () => {
+    const result = run(mixedOnly());
+    expect(result.summary.ok).toBe(false);
+
+    const ids = result.checks.map((c) => c.id);
+    expect(ids).toContain("auth_mode");
+    expect(ids.indexOf("auth_mode")).toBeLessThan(ids.indexOf("scope_grant"));
+    expect(ids.indexOf("auth_mode")).toBeLessThan(ids.indexOf("source_governance"));
+
+    expect(statusOf(result, "auth_mode")).toBe("fail");
+    expect(detailOf(result, "auth_mode").join(" ")).toContain(MIXED_AUTH_MODE_ERROR);
+    expect(detailOf(result, "auth_mode").join(" ")).toContain("prod");
+
+    // Both blocks name scopes and governance is declared, so a verifier that
+    // skipped mixed-mode would pass these. They must stay unjudged.
+    expect(statusOf(result, "scope_grant")).toBe(NOT_APPLICABLE);
+    expect(statusOf(result, "source_governance")).toBe(NOT_APPLICABLE);
+    expect(detailOf(result, "scope_grant").join(" ")).toMatch(/not judged/);
+    expect(detailOf(result, "scope_grant").join(" ")).not.toMatch(/unnamed grant|names no scopes/);
+    expect(detailOf(result, "source_governance").join(" ")).toMatch(/not judged/);
+    expect(detailOf(result, "source_governance").join(" ")).not.toContain("requireGovernance");
+  });
+
+  it("still judges scopes on a single-mode site while refusing the mixed one", () => {
+    const config = secureConfig();
+    config.sites.prod.pkce = { ...validBrowserPkce };
+    config.sites.dev.oauth.scopes = [];
+    const result = run(config);
+    expect(statusOf(result, "auth_mode")).toBe("fail");
+    expect(detailOf(result, "auth_mode").join(" ")).toContain("prod");
+    expect(detailOf(result, "auth_mode").join(" ")).not.toContain("dev");
+    expect(statusOf(result, "scope_grant")).toBe("fail");
+    expect(detailOf(result, "scope_grant").join(" ")).toContain("dev");
+    expect(detailOf(result, "scope_grant").join(" ")).not.toContain("prod");
+  });
+
+  it("still passes a valid OAuth-only configuration", () => {
+    const result = run(secureConfig());
+    expect(statusOf(result, "auth_mode")).toBe("pass");
+    expect(statusOf(result, "scope_grant")).toBe("pass");
+    expect(statusOf(result, "source_governance")).toBe("pass");
+    expect(result.summary.ok).toBe(true);
+  });
+
+  it("still passes a valid browser-only configuration", () => {
+    const config = secureConfig();
+    delete config.sites.prod.oauth;
+    config.sites.prod.pkce = { ...validBrowserPkce };
+    const result = run(config);
+    expect(statusOf(result, "auth_mode")).toBe("pass");
+    expect(statusOf(result, "principal_auth")).toBe("pass");
+    expect(statusOf(result, "scope_grant")).toBe("pass");
+    expect(statusOf(result, "source_governance")).toBe("pass");
+    expect(result.summary.ok).toBe(true);
   });
 });
 

@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from "vitest";
-import { clientHeaders, CLIENT_NAME, CLIENT_TITLE, CLIENT_VERSION, SERVER_INFO, resourceDisplayName, serverInfo, resolveApiToken, resolveOauth, assertSecureAuth } from "../../src/lib/config.js";
+import { clientHeaders, CLIENT_NAME, CLIENT_TITLE, CLIENT_VERSION, SERVER_INFO, resourceDisplayName, serverInfo, resolveApiToken, resolveOauth, assertSecureAuth, assertSingleAuthMode, MIXED_AUTH_MODE_ERROR, authHeaders } from "../../src/lib/config.js";
 import { SecurityError } from "../../src/lib/security.js";
 
 const ORIG = process.env.MCP_CLIENT_ID;
@@ -165,6 +165,40 @@ describe("assertSecureAuth", () => {
       baseUrl: "https://x",
       oauth: { clientSecretEnv: "MCP_AGENT_CLIENT_SECRET", clientSecret: "resolved" },
     })).toThrow(/oauth block has no clientId/);
+  });
+});
+
+describe("assertSingleAuthMode", () => {
+  const pkce = {
+    issuer: "https://login.example.com",
+    resource: "https://cms.example/mcp",
+    clientId: "cli",
+    scopes: ["mcp_read"],
+    redirectUri: "http://127.0.0.1:8765/callback",
+  };
+
+  it("allows OAuth-only and browser-only sites", () => {
+    expect(() => assertSingleAuthMode({ oauth: { clientId: "c", clientSecret: "s" } })).not.toThrow();
+    expect(() => assertSingleAuthMode({ pkce })).not.toThrow();
+    expect(() => assertSingleAuthMode({})).not.toThrow();
+  });
+
+  it("refuses OAuth client credentials combined with browser sign-in", () => {
+    expect(() => assertSingleAuthMode({
+      pkce,
+      oauth: { clientId: "c", clientSecret: "s" },
+    })).toThrow(MIXED_AUTH_MODE_ERROR);
+  });
+
+  it("is the same refusal runtime auth uses", () => {
+    const site = { _name: "ambiguous", pkce, oauth: { clientId: "c" } };
+    expect(() => authHeaders(site)).toThrow(MIXED_AUTH_MODE_ERROR);
+    expect(() => assertSecureAuth({
+      ...site,
+      requireSecureAuth: true,
+      baseUrl: "https://x",
+      oauth: { clientId: "c", clientSecret: "s" },
+    })).toThrow(MIXED_AUTH_MODE_ERROR);
   });
 });
 

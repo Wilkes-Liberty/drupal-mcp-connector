@@ -18,7 +18,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { CLIENT_VERSION } from "./config.js";
+import { CLIENT_VERSION, assertSingleAuthMode } from "./config.js";
 import { resolveInboundAuthConfig, resolveInboundAuthMode } from "./http-auth.js";
 import { httpStatusOf } from "./error-status.js";
 import { advertisedServerToolNames, serverToolCandidates, SERVER_TOOL_IDS } from "./server-tools.js";
@@ -42,6 +42,7 @@ export const NOT_APPLICABLE = "n/a";
 export const STATIC_CHECKS = [
   "transport",
   "principal_auth",
+  "auth_mode",
   "scope_grant",
   "source_governance",
   "role_separation",
@@ -289,8 +290,28 @@ export function verifyStatic(config, { source = "config", now = () => new Date()
     { skipped: nothingToCheck },
   );
 
-  const oauthSites = sites.filter(([, site]) => Boolean(site?.oauth));
-  const scopedSites = sites.filter(([, site]) => Boolean(site?.oauth) || Boolean(site?.pkce));
+  // Same mixed-mode validator as runtime load. A site that combines OAuth
+  // client credentials with browser sign-in is refused here, before scopes
+  // or governance are judged on a shape the process would not start with.
+  const mixedModeByName = new Map();
+  for (const [name, site] of sites) {
+    try {
+      assertSingleAuthMode(site);
+    } catch (err) {
+      mixedModeByName.set(name, String(err?.message ?? err));
+    }
+  }
+  const authMode = check(
+    "auth_mode",
+    "Each site uses exactly one authentication mode",
+    [...mixedModeByName].map(([name, message]) => named(name, message)),
+    { skipped: nothingToCheck },
+  );
+
+  const singleModeSites = sites.filter(([name]) => !mixedModeByName.has(name));
+  const oauthSites = singleModeSites.filter(([, site]) => Boolean(site?.oauth));
+  const scopedSites = singleModeSites.filter(([, site]) => Boolean(site?.oauth) || Boolean(site?.pkce));
+  const mixedOnly = !nothingToCheck && singleModeSites.length === 0;
   const scopeGrant = check(
     "scope_grant",
     "Every OAuth or browser sign-in site names the scopes its token carries (no empty-scope bypass)",
@@ -303,20 +324,26 @@ export function verifyStatic(config, { source = "config", now = () => new Date()
     }),
     {
       notApplicable: scopedSites.length === 0,
-      reason: "no site authenticates with OAuth or browser sign-in, so there are no scopes to name.",
+      reason: mixedOnly
+        ? "every site combines authentication modes, so scopes are not judged."
+        : "no site authenticates with OAuth or browser sign-in, so there are no scopes to name.",
     },
   );
 
   const sourceGovernance = check(
     "source_governance",
     "Governed sites require the source-governance contract",
-    sites.flatMap(([name, site]) => {
+    singleModeSites.flatMap(([name, site]) => {
       if (!isGoverned(site) || isLocalDevelopment(site)) return [];
       return site.requireGovernance === true
         ? []
         : [named(name, "requireGovernance is not set; the connector would fall back to an ungoverned JSON:API or GraphQL path.")];
     }),
-    { skipped: nothingToCheck },
+    {
+      skipped: nothingToCheck,
+      notApplicable: mixedOnly,
+      reason: mixedOnly ? "every site combines authentication modes, so governance is not judged." : "",
+    },
   );
 
   const roleSeparation = check(
@@ -346,7 +373,9 @@ export function verifyStatic(config, { source = "config", now = () => new Date()
     })(),
     {
       notApplicable: oauthSites.length === 0,
-      reason: "no site authenticates with OAuth, so there are no principals to separate.",
+      reason: mixedOnly
+        ? "every site combines authentication modes, so principals are not separated."
+        : "no site authenticates with OAuth, so there are no principals to separate.",
     },
   );
 
@@ -425,6 +454,7 @@ export function verifyStatic(config, { source = "config", now = () => new Date()
   const checks = [
     transport,
     principalAuth,
+    authMode,
     scopeGrant,
     sourceGovernance,
     roleSeparation,
