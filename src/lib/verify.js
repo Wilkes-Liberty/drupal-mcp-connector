@@ -22,6 +22,7 @@ import { CLIENT_VERSION } from "./config.js";
 import { resolveInboundAuthConfig, resolveInboundAuthMode } from "./http-auth.js";
 import { httpStatusOf } from "./error-status.js";
 import { advertisedServerToolNames, serverToolCandidates, SERVER_TOOL_IDS } from "./server-tools.js";
+import { getConfiguredScopes } from "./security.js";
 
 /** Check outcome vocabulary.
  *
@@ -479,6 +480,30 @@ export const LIVE_CHECKS = [
 /** A page size no governed profile should ever serve in one response. */
 const MASS_READ_LIMIT = 5000;
 
+/**
+ * Why live token-gated checks do not run for browser sign-in.
+ *
+ * Live verify mints only client-credentials tokens. An interactive PKCE
+ * session cannot be opened here, so those checks are not applicable rather
+ * than skipped: a browser-only install can never mint in this tool, and
+ * scoring an unauthenticated probe as a refusal would be a false pass.
+ * The evidence subject still names the configured browser scopes.
+ */
+const BROWSER_LIVE_SCOPE_REASON =
+  "live scope verification is not available for browser sign-in: this check mints only client-credentials tokens and cannot exercise an interactive PKCE session.";
+
+/**
+ * Which live authentication mode the site is configured for.
+ * Browser sign-in takes precedence, matching getConfiguredScopes.
+ * @param {object} site Resolved site config.
+ * @returns {"browser"|"client_credentials"|null}
+ */
+function liveSignInMode(site) {
+  if (site?.pkce) return "browser";
+  if (site?.oauth) return "client_credentials";
+  return null;
+}
+
 /** Joins a base URL and a path without doubling or dropping the separator. */
 function joinUrl(baseUrl, path) {
   return `${String(baseUrl).replace(/\/+$/, "")}/${String(path).replace(/^\/+/, "")}`;
@@ -646,11 +671,16 @@ function liveCheck(id, title, findings, observed = null, { skipped = false, notA
  *   `callTool` and `listTools` are the bridge client's `tools/call` and
  *   `tools/list`; without `listTools` the config probe cannot pass.
  * @returns {Promise<object>} Evidence document. Never contains secrets or payloads.
+ *   `subject.scopes` is the configured OAuth or browser list. Browser sign-in
+ *   cannot mint a token here, so token-gated live checks are `n/a`.
  */
 export async function verifyLive(site, { transport, callTool = null, listTools = null, contentTarget = null, contentTargetType = null, now = () => new Date() }) {
   const baseUrl = String(site?.baseUrl ?? "");
   const checks = [];
   const httpsOk = baseUrl.startsWith("https://") || isLoopback(baseUrl);
+  const scopes = getConfiguredScopes(site);
+  const signIn = liveSignInMode(site);
+  const browserSignIn = signIn === "browser";
 
   // --- transport -----------------------------------------------------------
   const health = httpsOk ? await attempt(transport, joinUrl(baseUrl, "/drupal-mcp/health")) : null;
@@ -671,7 +701,17 @@ export async function verifyLive(site, { transport, callTool = null, listTools =
   // --- principal authentication -------------------------------------------
   const oauth = site?.oauth;
   let token = null;
-  if (!oauth?.clientId || !oauth?.clientSecret) {
+  if (browserSignIn) {
+    checks.push(
+      liveCheck(
+        "principal_auth",
+        "The principal authenticates, and anonymous access is refused",
+        [],
+        { signIn, scopes },
+        { notApplicable: true, skipReason: BROWSER_LIVE_SCOPE_REASON },
+      ),
+    );
+  } else if (!oauth?.clientId || !oauth?.clientSecret) {
     checks.push(
       liveCheck("principal_auth", "The principal authenticates, and anonymous access is refused", [], null, {
         skipped: true,
@@ -686,7 +726,7 @@ export async function verifyLive(site, { transport, callTool = null, listTools =
       grant_type: oauth.grant ?? "client_credentials",
       client_id: oauth.clientId,
       client_secret: oauth.clientSecret,
-      scope: (oauth.scopes ?? []).join(" "),
+      scope: scopes.join(" "),
     }).toString();
     let tokenStatus = null;
     let tokenError = null;
@@ -746,11 +786,15 @@ export async function verifyLive(site, { transport, callTool = null, listTools =
 
   // Without a usable token, an authenticated check proves nothing: a refusal
   // would be a 401, not a policy decision. Skip rather than claim either way.
-  const unauthenticated = Boolean(oauth?.clientId && oauth?.clientSecret) && !token;
-  const noTokenSkip = {
-    skipped: true,
-    skipReason: "the principal has no usable access token, so a refusal here would prove nothing about policy.",
-  };
+  // Browser sign-in is a different shape: there is no mintable principal in
+  // this tool, so the same checks are not applicable instead of skipped.
+  const unauthenticated = browserSignIn || (Boolean(oauth?.clientId && oauth?.clientSecret) && !token);
+  const noTokenSkip = browserSignIn
+    ? { notApplicable: true, skipReason: BROWSER_LIVE_SCOPE_REASON }
+    : {
+      skipped: true,
+      skipReason: "the principal has no usable access token, so a refusal here would prove nothing about policy.",
+    };
 
   // --- source governance ---------------------------------------------------
   if (unauthenticated) {
@@ -785,7 +829,6 @@ export async function verifyLive(site, { transport, callTool = null, listTools =
   // argument shape, and a refusal surfaced as a tool/JSON-RPC error rather
   // than an HTTP status. A hand-rolled JSON-RPC body would "pass" for the
   // wrong reason — the server would reject it as malformed, not as denied.
-  const scopes = site?.oauth?.scopes ?? [];
   const holdsConfigScope = scopes.includes("mcp_config");
 
   /**
@@ -1061,7 +1104,7 @@ export async function verifyLive(site, { transport, callTool = null, listTools =
     mode: "live",
     connectorVersion: CLIENT_VERSION,
     generatedAt: now().toISOString(),
-    subject: { site: site?._name ?? null, host: hostOf(baseUrl), scopes: site?.oauth?.scopes ?? [] },
+    subject: { site: site?._name ?? null, host: hostOf(baseUrl), signIn, scopes },
     checks,
     residuals: RESIDUALS,
     summary: {
