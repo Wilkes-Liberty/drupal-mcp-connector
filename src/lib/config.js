@@ -16,12 +16,30 @@ import { getPkceToken, validatePkceConfig } from "./pkce-login.js";
 import { assertGrantKeyKinds, warnUntypedGrantKeys } from "./grant-row.js";
 import { brandIcon, DEFAULT_RESOURCE_NAME, resourceDisplayName } from "./presentation.js";
 
+/** Runtime refusal when browser sign-in shares a site with another auth mode. */
+export const MIXED_AUTH_MODE_ERROR =
+  "Invalid browser sign-in configuration: choose one authentication mode per site.";
+
+/**
+ * Browser sign-in cannot share a site with OAuth client credentials, an API
+ * token, or basic auth. Runtime load/auth and static verify share this so a
+ * mixed-mode config cannot pass one path and be refused by the other.
+ *
+ * @param {object} site Site config.
+ * @returns {void}
+ * @throws {Error} when `pkce` is combined with another authentication mode.
+ */
+export function assertSingleAuthMode(site) {
+  if (!site?.pkce) return;
+  if ([site.oauth, site.apiToken, site.apiTokenEnv, site.username, site.password].some(Boolean)) {
+    throw new Error(MIXED_AUTH_MODE_ERROR);
+  }
+}
+
 function validateSitePkce(site) {
   if (!site.pkce) return;
   validatePkceConfig(site.pkce);
-  if ([site.oauth, site.apiToken, site.apiTokenEnv, site.username, site.password].some(Boolean)) {
-    throw new Error("Invalid browser sign-in configuration: choose one authentication mode per site.");
-  }
+  assertSingleAuthMode(site);
 }
 
 // eslint-disable-next-line security/detect-non-literal-fs-filename -- fixed path relative to this module (the package's own package.json), not user input
