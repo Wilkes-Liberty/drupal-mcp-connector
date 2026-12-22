@@ -14,7 +14,7 @@ describe("Backend base class", () => {
     const syncMethods = ["capabilities", "resolveFieldName"];
     const asyncMethods = [
       "listEntities", "getEntity", "createEntity", "updateEntity",
-      "deleteEntity", "introspect", "listContentTypes",
+      "deleteEntity", "introspect", "listContentTypes", "listResourceTypes",
     ];
     for (const m of syncMethods) {
       expect(() => b[m]()).toThrow(/not implemented/i);
