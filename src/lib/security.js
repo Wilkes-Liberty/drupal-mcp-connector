@@ -478,25 +478,41 @@ export function assertConfigWriteAllowed(secConfig) {
 }
 
 /**
- * Whether the site's OAuth token carries a given scope. A governed setup that
- * names no scopes carries none of them (#180) — an unnamed grant is not a
- * wildcard. A preset-only, non-OAuth site keeps the permissive behaviour.
+ * Scope names configured for the selected browser or client-credentials mode.
+ * Missing or malformed lists carry no configured scopes. When a browser
+ * (PKCE) block is present, only that list is used; another auth block cannot
+ * fill it.
+ * @param {object} site Resolved site config.
+ * @returns {string[]} Configured scope names.
+ */
+export function getConfiguredScopes(site) {
+  const scopes = site?.pkce ? site.pkce.scopes : site?.oauth?.scopes;
+  return Array.isArray(scopes) ? scopes : [];
+}
+
+/**
+ * Whether the site's configured authentication carries a given scope.
+ * A governed setup that names no scopes carries none of them (#180) — an
+ * unnamed grant is not a wildcard. Named lists use exact-match satisfaction
+ * (DEV-1349): a write scope does not satisfy a distinct read scope. A
+ * preset-only site with no OAuth or browser sign-in keeps the permissive
+ * behaviour.
  * @param {object} site Resolved site config.
  * @param {string} scope OAuth scope machine id (e.g. "mcp_config").
- * @returns {boolean} True if the scope is present, or no scopes are configured.
+ * @returns {boolean} True for an exact named scope, or for an ungoverned site.
  */
 export function hasScope(site, scope) {
-  const scopes = site?.oauth?.scopes ?? [];
+  const scopes = getConfiguredScopes(site);
   if (scopes.length > 0) return grantedScopesSatisfy(scopes, scope);
   // Empty or absent scopes. For a GOVERNED product setup — a site that claims
-  // source governance, or configures OAuth at all — that is not "every scope";
-  // it is an unnamed grant, and treating it as a wildcard was a bypass of the
-  // very gate the scopes exist to be (#180). Deny, so the operator has to name
-  // the scopes the token actually carries.
+  // source governance, or configures OAuth or browser PKCE — that is not
+  // "every scope"; it is an unnamed grant, and treating it as a wildcard was
+  // a bypass of the very gate the scopes exist to be (#180). Deny, so the
+  // operator has to name the scopes the token actually carries.
   //
-  // An ungoverned install (a plain apiToken or anonymous site, no OAuth block)
-  // has no scope vocabulary to name and keeps the historical permissive
-  // behaviour: preset semantics alone decide there.
+  // An ungoverned install (a plain apiToken or anonymous site, no OAuth or
+  // browser block) has no scope vocabulary to name and keeps the historical
+  // permissive behaviour: preset semantics alone decide there.
   return !isGovernedSetup(site);
 }
 
@@ -504,13 +520,13 @@ export function hasScope(site, scope) {
  * Whether a site is part of the governed product path.
  *
  * Either it declares the source-governance requirement, or it authenticates
- * with OAuth — both mean the server is deciding on scopes, so the connector
- * must not invent one.
+ * with OAuth or browser PKCE — both mean the server is deciding on scopes, so
+ * the connector must not invent one.
  * @param {object} site Resolved site config.
  * @returns {boolean}
  */
 function isGovernedSetup(site) {
-  return site?.requireGovernance === true || Boolean(site?.oauth);
+  return site?.requireGovernance === true || Boolean(site?.oauth) || Boolean(site?.pkce);
 }
 
 /**
@@ -524,9 +540,9 @@ export function hasConfigReadScope(site) {
 }
 
 /**
- * Gate the config tools on OAuth scope. Writes require `mcp_config`.
- * Reads require `mcp_config_read` (DEV-1349). When OAuth scopes are
- * configured and the matching scope is missing, fail fast rather than
+ * Gate the config tools on configured scope. Writes require `mcp_config`.
+ * Reads require `mcp_config_read` (DEV-1349). When configured scopes are
+ * present and the matching scope is missing, fail fast rather than
  * dispatching a call the server will deny.
  * @param {object} site Resolved site config.
  * @param {string} operationLabel Label used in the error message.

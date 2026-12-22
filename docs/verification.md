@@ -36,7 +36,7 @@ These read the configuration a clean install ships with, so they run in CI.
 |---|---|
 | `transport` | Every site is reached over HTTPS (an explicit loopback target is the only exception). |
 | `principal_auth` | Every site authenticates as a named principal, with the secret read from the environment rather than written into the config file, and `requireSecureAuth` set on governed sites. |
-| `scope_grant` | Every OAuth site names the scopes its token carries. An unnamed grant is not a wildcard — see the empty-scope note below. |
+| `scope_grant` | Every OAuth or browser sign-in site names the scopes its token carries. An unnamed grant is not a wildcard — see the empty-scope note below. |
 | `source_governance` | Governed sites set `requireGovernance`, so the connector denies rather than falling back to an ungoverned JSON:API or GraphQL path. |
 | `role_separation` | Each role has its own OAuth client id and its own secret env var; sharing either makes a compromise of one role a compromise of all of them. |
 | `entitlement` | Every site pins a security preset, and the permissive `development` preset stays on loopback. |

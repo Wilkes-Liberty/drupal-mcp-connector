@@ -23,6 +23,7 @@ import {
   assertCoreExtensionChangeAllowed,
   assertCoreExtensionValueKeepsProtected,
   isCoreExtensionConfig,
+  getConfiguredScopes,
   hasScope,
   hasConfigReadScope,
   CORE_EXTENSION_CONFIG,
@@ -158,21 +159,21 @@ async function configSet({ site: siteName, name, value }) {
 // ---------------------------------------------------------------------------
 
 /**
- * Infer the governance tier from OAuth scopes (authoritative signal) when
- * present, else from the security preset. Mirrors the scope-keyed model in
- * the MCP agent governance design.
+ * Infer the governance tier from configured browser or OAuth scopes
+ * (authoritative signal) when present, else from the security preset.
+ * Mirrors the scope-keyed model in the MCP agent governance design.
  * @param {object} site Resolved site config.
  * @param {object} sec Resolved security config.
  * @returns {string} One of "admin" | "developer" | "content" | "read-only".
  */
 function inferTier(site, sec) {
-  const scopes = site.oauth?.scopes ?? [];
+  const scopes = getConfiguredScopes(site);
   if (scopes.includes("mcp_admin"))  return "admin";
   if (scopes.includes("mcp_config")) return "developer";
   if (scopes.includes("mcp_write"))  return "content";
   if (scopes.length) return "read-only";
 
-  // No OAuth scopes — fall back to preset semantics.
+  // No configured scopes — fall back to preset semantics.
   if (sec.allowConfigWrite) return "developer";
   if (!sec.readOnly)        return "content";
   return "read-only";
@@ -192,8 +193,10 @@ async function whoami({ site: siteName, _resolvedSource }) {
   // Reporting the preset alone over-states what the token can do — e.g. the
   // content-editor preset allows config reads locally, but config_* tools are
   // gated server-side on mcp_config (writes) or mcp_config_read (reads).
-  // The content tier holds neither. When no OAuth scopes are configured,
-  // hasScope() is a no-op (preset-only).
+  // The content tier holds neither. Both browser and client-credential
+  // configurations constrain capabilities to their named scopes. A governed
+  // site that names no scopes is denied; only an ungoverned site (no OAuth or
+  // browser sign-in) falls back to the preset.
   const canWrite  = !sec.readOnly && hasScope(site, "mcp_write");
   const canConfig = hasScope(site, "mcp_config");
   const canConfigRead = hasConfigReadScope(site);
@@ -209,7 +212,7 @@ async function whoami({ site: siteName, _resolvedSource }) {
       : null,
     tier: inferTier(site, sec),
     preset: summary.preset,
-    scopes: site.oauth?.scopes ?? [],
+    scopes: getConfiguredScopes(site),
     api: site.api ?? "auto",
     serverToolsConfigured: Boolean(site.serverTools?.url),
     capabilities: {

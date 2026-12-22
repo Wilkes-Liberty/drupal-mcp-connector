@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 // Per-site fixtures keyed by name, so each test can pick a tier.
 const SITES = {
+  browser: { _name: "browser", pkce: { scopes: ["mcp_read"] }, serverTools: { url: "/mcp" }, security: { preset: "development" } },
   prod:  { _name: "prod",  oauth: { scopes: ["mcp_read", "mcp_write"] },              serverTools: { url: "/mcp" }, security: { preset: "content-editor" } },
   dev:   { _name: "dev",   oauth: { scopes: ["mcp_read", "mcp_write", "mcp_config", "mcp_config_read"] }, serverTools: { url: "/mcp" }, security: { preset: "config-editor" } },
   admin: { _name: "admin", oauth: { scopes: ["mcp_read", "mcp_write", "mcp_config", "mcp_config_read", "mcp_admin"] }, serverTools: { url: "/mcp" }, security: { preset: "development" } },
@@ -264,6 +265,19 @@ describe("drupal_config_set on core.extension (#349)", () => {
 });
 
 describe("drupal_mcp_whoami", () => {
+  it("reports a browser read scope without claiming write or config capabilities", async () => {
+    const out = await handlers.drupal_mcp_whoami({ site: "browser" });
+    expect(out.scopes).toEqual(["mcp_read"]);
+    expect(out.tier).toBe("read-only");
+    expect(out.capabilities).toMatchObject({ read: true, write: false, delete: false, configRead: false, configWrite: false, publish: false });
+    expect(callServerTool).not.toHaveBeenCalled();
+  });
+
+  it("refuses a browser config read before any backend call", async () => {
+    await expect(handlers.drupal_config_get({ site: "browser", name: "system.site" })).rejects.toThrow(SecurityError);
+    expect(callServerTool).not.toHaveBeenCalled();
+  });
+
   it("reports the content tier with config read+write false (no mcp_config) and publish=false", async () => {
     const out = await handlers.drupal_mcp_whoami({ site: "prod" });
     expect(out.tier).toBe("content");

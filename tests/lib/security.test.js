@@ -325,6 +325,41 @@ describe("hasScope — the empty-scope bypass is closed for governed setups (#18
     expect(hasScope(site, "mcp_config")).toBe(false);
   });
 
+  // Failure modes: PKCE must not become an ungoverned wildcard, even when
+  // scopes are absent, empty or malformed. Other auth cannot fill its scopes.
+  it("uses only exact configured browser scopes", () => {
+    const site = { pkce: { scopes: ["mcp_read"] } };
+    expect(hasScope(site, "mcp_read")).toBe(true);
+    expect(hasScope(site, "mcp_write")).toBe(false);
+    expect(hasConfigReadScope(site)).toBe(false);
+    expect(() => assertConfigScope(site, "config:get system.site")).toThrow(SecurityError);
+    expect(() => assertConfigScope(site, "config:set system.site", { write: true })).toThrow(SecurityError);
+  });
+
+  it.each([{}, { scopes: [] }, { scopes: "mcp_read" }])("denies missing or malformed browser scope lists: %j", (pkce) => {
+    const site = { pkce };
+    expect(hasScope(site, "mcp_read")).toBe(false);
+    expect(hasScope(site, "mcp_write")).toBe(false);
+    expect(hasScope(site, "mcp_config")).toBe(false);
+  });
+
+  it("never fills an empty browser scope list from a different auth block", () => {
+    const site = { pkce: { scopes: [] }, oauth: { scopes: ["mcp_admin"] } };
+    expect(hasScope(site, "mcp_admin")).toBe(false);
+  });
+
+  it("applies exact-match satisfaction to browser scopes (DEV-1349)", () => {
+    const writer = { pkce: { scopes: ["mcp_config"] } };
+    expect(hasScope(writer, "mcp_config")).toBe(true);
+    expect(hasConfigReadScope(writer)).toBe(false);
+    expect(() => assertConfigScope(writer, "config:get system.site")).toThrow(/mcp_config_read/);
+    expect(() => assertConfigScope(writer, "config:set system.site", { write: true })).not.toThrow();
+
+    const content = { pkce: { scopes: ["mcp_write"] } };
+    expect(hasScope(content, "mcp_write")).toBe(true);
+    expect(hasScope(content, "mcp_read")).toBe(false);
+  });
+
   it("leaves an ungoverned token/anonymous site permissive (no OAuth, no governance claim)", () => {
     const apiTokenSite = { _name: "legacy", baseUrl: "https://drupal.example.com", apiToken: "t" };
     expect(hasScope(apiTokenSite, "mcp_config")).toBe(true);

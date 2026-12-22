@@ -291,6 +291,51 @@ describe("verifyStatic — source governance", () => {
   });
 });
 
+// Failure modes: a browser (PKCE) site must count as governed, so a weak
+// browser setup is reported, and a sound one is not refused for lacking a secret.
+describe("verifyStatic — browser sign-in sites are governed", () => {
+  const browserConfig = (over = {}) => {
+    const config = secureConfig();
+    delete config.sites.prod.oauth;
+    config.sites.prod.pkce = {
+      issuer: "https://login.example.com",
+      resource: "https://drupal.example.com",
+      clientId: "browser-agent",
+      redirectUri: "http://127.0.0.1:8765/callback",
+      scopes: ["mcp_read"],
+    };
+    Object.assign(config.sites.prod, over);
+    return config;
+  };
+
+  it("accepts a browser site with secure auth and governance", () => {
+    const result = run(browserConfig());
+    expect(statusOf(result, "principal_auth")).toBe("pass");
+    expect(statusOf(result, "source_governance")).toBe("pass");
+  });
+
+  it("fails a browser site without requireSecureAuth", () => {
+    const result = run(browserConfig({ requireSecureAuth: false }));
+    expect(statusOf(result, "principal_auth")).toBe("fail");
+    expect(detailOf(result, "principal_auth").join(" ")).toMatch(/requireSecureAuth/);
+    expect(detailOf(result, "principal_auth").join(" ")).not.toMatch(/no credential/);
+  });
+
+  it("fails a browser site that names no scopes", () => {
+    const config = browserConfig();
+    config.sites.prod.pkce.scopes = [];
+    const result = run(config);
+    expect(statusOf(result, "scope_grant")).toBe("fail");
+    expect(detailOf(result, "scope_grant").join(" ")).toMatch(/pkce/);
+  });
+
+  it("fails a browser site that does not require governance", () => {
+    const result = run(browserConfig({ requireGovernance: false }));
+    expect(statusOf(result, "source_governance")).toBe("fail");
+    expect(detailOf(result, "source_governance").join(" ")).toContain("prod");
+  });
+});
+
 describe("verifyStatic — role separation", () => {
   it("fails two roles sharing one secret env var", () => {
     const config = secureConfig();

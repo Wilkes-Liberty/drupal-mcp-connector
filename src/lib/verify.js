@@ -133,9 +133,9 @@ function hostOf(url) {
   }
 }
 
-/** Whether a site declares OAuth or the source-governance requirement. */
+/** Whether a site declares OAuth, browser sign-in or the source-governance requirement. */
 function isGoverned(site) {
-  return site?.requireGovernance === true || Boolean(site?.oauth);
+  return site?.requireGovernance === true || Boolean(site?.oauth) || Boolean(site?.pkce);
 }
 
 /** Whether a site is an explicitly local development target. */
@@ -273,10 +273,12 @@ export function verifyStatic(config, { source = "config", now = () => new Date()
         } else if (!oauth.clientSecretEnv) {
           findings.push(named(name, "OAuth block names no clientSecretEnv."));
         }
+      } else if (site?.pkce) {
+        // Browser sign-in keeps no secret in the config file.
       } else if (site?.apiToken) {
         findings.push(named(name, "apiToken is inline; use apiTokenEnv so the secret stays out of the config file."));
       } else if (!site?.apiTokenEnv) {
-        findings.push(named(name, "no credential configured (neither an oauth block nor apiTokenEnv)."));
+        findings.push(named(name, "no credential configured (neither an oauth block, a pkce block nor apiTokenEnv)."));
       }
       if (isGoverned(site) && site?.requireSecureAuth !== true) {
         findings.push(named(name, "requireSecureAuth is not set on a governed site; anonymous and basic auth would be accepted."));
@@ -287,18 +289,20 @@ export function verifyStatic(config, { source = "config", now = () => new Date()
   );
 
   const oauthSites = sites.filter(([, site]) => Boolean(site?.oauth));
+  const scopedSites = sites.filter(([, site]) => Boolean(site?.oauth) || Boolean(site?.pkce));
   const scopeGrant = check(
     "scope_grant",
-    "Every OAuth site names the scopes its token carries (no empty-scope bypass)",
-    oauthSites.flatMap(([name, site]) => {
-      const scopes = site.oauth.scopes ?? [];
+    "Every OAuth or browser sign-in site names the scopes its token carries (no empty-scope bypass)",
+    scopedSites.flatMap(([name, site]) => {
+      const block = site.pkce ? "Browser sign-in (pkce)" : "OAuth";
+      const scopes = (site.pkce ? site.pkce.scopes : site.oauth.scopes) ?? [];
       return Array.isArray(scopes) && scopes.length > 0
         ? []
-        : [named(name, "OAuth block names no scopes; an unnamed grant is not a wildcard and every scope gate will now deny.")];
+        : [named(name, `${block} block names no scopes; an unnamed grant is not a wildcard and every scope gate will now deny.`)];
     }),
     {
-      notApplicable: oauthSites.length === 0,
-      reason: "no site authenticates with OAuth, so there are no scopes to name.",
+      notApplicable: scopedSites.length === 0,
+      reason: "no site authenticates with OAuth or browser sign-in, so there are no scopes to name.",
     },
   );
 
