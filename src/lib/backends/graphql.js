@@ -260,14 +260,14 @@ export class GraphqlBackend extends Backend {
   }
 
   /**
-   * Discover queryable node resource types.
-   * @returns {Promise<{resourceTypes: string[]}>} `node--<bundle>` identifiers.
+   * Discover queryable resource types across the full entity surface.
+   * @returns {Promise<{resourceTypes: string[]}>} `entityType--bundle` identifiers.
    */
   async introspect() {
     const map = await this._map();
-    const resourceTypes = [];
-    for (const bundle of map.nodeBundles()) resourceTypes.push(`node--${bundle}`);
-    return { resourceTypes };
+    return {
+      resourceTypes: map.allEntities().map(({ entityType, bundle }) => `${entityType}--${bundle}`),
+    };
   }
 
   /**

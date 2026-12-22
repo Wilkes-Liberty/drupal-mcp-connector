@@ -184,6 +184,35 @@ describe("GraphqlBackend.listResourceTypes", () => {
   });
 });
 
+describe("GraphqlBackend.introspect", () => {
+  beforeEach(() => { _clearSchemaCache(); vi.mocked(drupalGraphqlFetch).mockReset(); });
+
+  it("returns resource types for the full entity surface, not only nodes", async () => {
+    const schema = structuredClone(INTROSPECTION);
+    schema.data.__schema.types[0].fields.push(
+      { name: "mediaImage", args: [{ name: "id" }], type: { name: "MediaImage", kind: "OBJECT", ofType: null } },
+      { name: "termTags", args: [{ name: "id" }], type: { name: "TermTags", kind: "OBJECT", ofType: null } },
+    );
+    schema.data.__schema.types.push(
+      { name: "MediaImage", kind: "OBJECT", fields: [
+        { name: "id", type: { name: "ID", kind: "SCALAR", ofType: null } },
+      ] },
+      { name: "TermTags", kind: "OBJECT", fields: [
+        { name: "id", type: { name: "ID", kind: "SCALAR", ofType: null } },
+      ] },
+    );
+    vi.mocked(drupalGraphqlFetch).mockResolvedValueOnce(schema);
+    const b = new GraphqlBackend(site);
+    const out = await b.introspect();
+    expect(out.resourceTypes).toEqual(expect.arrayContaining([
+      "node--article",
+      "media--image",
+      "taxonomy_term--tags",
+    ]));
+    expect(out.resourceTypes).toHaveLength(3);
+  });
+});
+
 describe("GraphqlBackend.listRoles", () => {
   it("throws BackendCapabilityError (roles not in the GraphQL schema)", async () => {
     const b = new GraphqlBackend(site);
