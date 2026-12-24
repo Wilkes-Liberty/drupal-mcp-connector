@@ -189,6 +189,28 @@ describe("verifyStatic — inbound_auth", () => {
     }));
     expect(statusOf(result, "inbound_auth")).toBe("fail");
   });
+
+  it("fails a site grant table that mixes a typed group key with a bare key", () => {
+    const result = run(secureConfig({
+      auth: {
+        grants: { "group:mcp-access": ["prod"], "mcp-access": ["prod"] },
+      },
+    }));
+    expect(statusOf(result, "inbound_auth")).toBe("fail");
+    expect(detailOf(result, "inbound_auth").join(" ")).toMatch(/typed key and a bare key/);
+  });
+
+  it("passes a well-formed group and role site grant table", () => {
+    const result = run(secureConfig({
+      auth: {
+        grants: {
+          "group:mcp-access": ["prod"],
+          "role:content-editor": { allow: ["dev"], deny: ["prod"] },
+        },
+      },
+    }));
+    expect(statusOf(result, "inbound_auth")).toBe("pass");
+  });
 });
 
 describe("verifyStatic — transport", () => {

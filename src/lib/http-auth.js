@@ -30,6 +30,7 @@ import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { createRemoteJWKSet, customFetch, decodeProtectedHeader, jwtVerify } from "jose";
 import { resolveConfiguredOrigins } from "./http-transport.js";
 import { freezeKeyClaims } from "./principal-context.js";
+import { membershipFromClaims, mergeMembershipClaims } from "./grant-row.js";
 import { assertTestOnly } from "./test-only.js";
 import { resourceDisplayName } from "./presentation.js";
 
@@ -157,7 +158,7 @@ export function scopesFromClaim(scope) {
  * Tenant is the token's `tenant` claim only (DEV-839): non-strings are dropped,
  * never coerced. Principal key claims are stored raw on `keyClaims`.
  * @param {object} claims
- * @returns {Readonly<{sub: ?string, iss: ?string, aud: string|string[]|null, scopes: readonly string[], sites: readonly string[]|null, exp: ?number, nbf: ?number, jti: ?string, clientId: ?string, azp: ?string, actSub: ?string, tenant: ?string, keyClaims: object}>}
+ * @returns {Readonly<{sub: ?string, iss: ?string, aud: string|string[]|null, scopes: readonly string[], sites: readonly string[]|null, exp: ?number, nbf: ?number, jti: ?string, clientId: ?string, azp: ?string, actSub: ?string, tenant: ?string, groups: readonly string[], roles: readonly string[], membershipMalformed: boolean, keyClaims: object}>}
  */
 export function buildIdentity(claims) {
   const scopes = scopesFromClaim(claims.scope ?? claims.scp);
@@ -173,6 +174,7 @@ export function buildIdentity(claims) {
     ? claims.tenant
     : null;
   const azp = typeof claims.azp === "string" ? claims.azp : null;
+  const membership = membershipFromClaims(claims);
   return Object.freeze({
     sub: claims.sub === undefined || claims.sub === null ? null : String(claims.sub),
     iss: claims.iss === undefined || claims.iss === null ? null : String(claims.iss),
@@ -194,6 +196,9 @@ export function buildIdentity(claims) {
       ? claims.act.sub.trim()
       : null,
     tenant,
+    groups: Object.freeze([...membership.groups]),
+    roles: Object.freeze([...membership.roles]),
+    membershipMalformed: membership.malformed,
     keyClaims: freezeKeyClaims(claims),
   });
 }
@@ -871,8 +876,10 @@ export function createResourceAuthenticator({
     let claims = null;
     if (requireIntrospection) {
       if (!introspect) return denyUnavailable();
+      let introspected = null;
       try {
         claims = await introspect(token);
+        introspected = claims;
       } catch {
         return denyUnavailable();
       }
@@ -883,9 +890,12 @@ export function createResourceAuthenticator({
       // Introspection stays the admission gate (active / 503). A JWT
       // whose aud is the wrong plane is refused even if introspection
       // names this resource — that is the Paladin staging-vs-prod miss.
+      // Membership (groups / roles) is merged from introspection when the
+      // JWT omits it; disagreement is fail-closed.
       if ((jwks || verifyJwt) && token.split(".").length === 3) {
         try {
-          claims = await withVerifyBudget(claimsFromJwt(token), NETWORK_JWT_VERIFY_BUDGET_MS);
+          const jwtClaims = await withVerifyBudget(claimsFromJwt(token), NETWORK_JWT_VERIFY_BUDGET_MS);
+          claims = mergeMembershipClaims(jwtClaims, introspected);
         } catch (err) {
           const policy = networkJwtPolicyRefusal(err);
           if (policy) {

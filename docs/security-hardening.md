@@ -152,11 +152,17 @@ is fatal when any registered built-in tool is missing from the table or has
 empty `requiredScopes`. Module-owned tools (`drupal_module_*`) are the one
 exception: they are appended by the module-tool registry and gated by the
 `scope` their binding policy declares, not by a table row. `auth.grants` (optional) maps inbound principals to configured site names
-with typed keys `sub:<value>` (signed-in user) and `client:<value>`
-(`client_id` / `azp`); a matching `sub:` row wins. Bare keys keep the
-older lookup and log a startup warning. When the map is present, unknown
-principals see no targets. When the map is omitted, a token with no
-`sites` / `mcp_sites` claim is entitled to no sites (DEV-848).
+with typed keys `sub:<value>` (signed-in user), `client:<value>`
+(`client_id` / `azp`), `group:<value>` (verified `groups` claim), and
+`role:<value>` (`roles` or Keycloak `realm_access.roles`). Group and role
+rows union. A matching `sub:` allow list is an explicit override of
+group/role/client allows. Deny always wins: an empty list, `{ revoked: true }`,
+or `{ deny: ["site"] }` removes those sites even when a group would allow
+them. Missing, malformed, or unverified membership claims fail closed.
+Bare keys keep the older lookup and log a startup warning. When the map
+is present, unknown principals see no targets. When the map is omitted, a
+token with no `sites` / `mcp_sites` claim is entitled to no sites
+(DEV-848).
 Caller-supplied `site` / `environment` / `tenant` / `target` arguments
 cannot widen the grant.
 Stdio has no bearer authentication or revocation path. Loopback with no
