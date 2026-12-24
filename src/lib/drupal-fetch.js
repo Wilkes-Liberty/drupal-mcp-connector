@@ -166,7 +166,7 @@ export async function drupalFetch(site, path, options = {}) {
         ...clientHeaders(),
         ...(options.headers || {}),
         ...northboundHeaders(),
-        ...(await authHeadersAsync(site)),
+        ...(await authHeadersAsync(site, { write: isMutatingMethod(options.method) })),
       },
     });
   }
@@ -222,7 +222,7 @@ export async function drupalGraphqlFetch(site, body) {
       Accept: "application/json",
       ...clientHeaders(),
       ...northboundHeaders(),
-      ...(await authHeadersAsync(site)),
+      ...(await authHeadersAsync(site, { surface: "graphql" })),
     },
     body: JSON.stringify(body),
   });
@@ -290,7 +290,7 @@ export async function drupalUploadFile(site, entityType, bundle, fieldName, file
       Accept: JSON_API_CONTENT_TYPE,
       ...clientHeaders(),
       ...northboundHeaders(),
-      ...(await authHeadersAsync(site)),
+      ...(await authHeadersAsync(site, { write: true })),
     },
     // eslint-disable-next-line security/detect-non-literal-fs-filename -- path allowlisted via assertUploadPathAllowed
     body: createReadStream(safePath),

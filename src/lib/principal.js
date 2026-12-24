@@ -13,7 +13,6 @@
  * Empty inbound scopes are no grants, not a wildcard.
  */
 
-import { AsyncLocalStorage } from "node:async_hooks";
 import { getDefaultSiteName, getInboundGrants } from "./config.js";
 import { inferOperation, isWriteLikeCall, isWriteLikeTool } from "./operations.js";
 import { POLICY_DIGEST } from "./policy-promotion.js";
@@ -22,8 +21,7 @@ import { resolveSecurityConfig, SecurityError } from "./security.js";
 import { networkToolScopeDenial, requiredScopesForTool } from "./tool-scopes.js";
 import { lookupWorkflow } from "./workflow-index.js";
 import { principalGrantRow } from "./grant-row.js";
-
-const identityStore = new AsyncLocalStorage();
+import { identityStore } from "./request-context.js";
 
 /**
  * Explicit local-operator principal for loopback HTTP (unauthenticated).

@@ -18,6 +18,7 @@
  */
 
 import { authHeadersAsync, clientHeaders } from "./config.js";
+import { callerCacheScope } from "./token-exchange.js";
 
 /** How long a successful context document is reused. */
 const CONTEXT_TTL_MS = 10 * 60 * 1000;
@@ -64,7 +65,9 @@ let fetcher = async () => null;
  * @returns {string}
  */
 function cacheKey(site) {
-  return `${site?._name ?? ""}\0${site?.baseUrl ?? ""}`;
+  const scope = site ? callerCacheScope(site) : "";
+  const base = `${site?._name ?? ""}\0${site?.baseUrl ?? ""}`;
+  return scope ? `${base}\0${scope}` : base;
 }
 
 /**

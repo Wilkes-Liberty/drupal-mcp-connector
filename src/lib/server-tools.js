@@ -236,7 +236,7 @@ async function baseHeaders(site, sessionId) {
     "MCP-Protocol-Version": MCP_PROTOCOL_VERSION,
     ...clientHeaders(),
     ...northboundHeaders(),
-    ...(await authHeadersAsync(site)),
+    ...(await authHeadersAsync(site, { surface: "mcp" })),
   };
   if (sessionId) headers["Mcp-Session-Id"] = sessionId;
   return headers;
@@ -576,7 +576,7 @@ async function requestServerTool(site, method, params, options) {
   };
 
   const sessionKey = createHmac("sha256", sessionIdentityKey).update(JSON.stringify([
-    site._name, endpoint, await authHeadersAsync(site), getDataFlowContext()?.principalKey ?? null,
+    site._name, endpoint, await authHeadersAsync(site, { surface: "mcp" }), getDataFlowContext()?.principalKey ?? null,
   ])).digest("hex");
   let sessionId = await ensureSession(site, endpoint, sessionKey);
   let refreshedAuth = false;

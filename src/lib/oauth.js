@@ -151,6 +151,12 @@ async function acquireToken(site, useRefresh, refreshToken) {
  * @throws {OAuthError} if a token cannot be acquired.
  */
 export async function getAccessToken(site) {
+  const grant = site?.oauth?.grant;
+  if (grant === "token-exchange" || grant === "urn:ietf:params:oauth:grant-type:token-exchange") {
+    // A token-exchange site acts only as the signed-in caller; never mint a
+    // shared token for it.
+    throw new OAuthError(`Site ${site._name} uses token exchange; no shared token is issued.`);
+  }
   const key = site._name;
   const cached = cache.get(key);
 
@@ -192,4 +198,17 @@ export async function getAccessToken(site) {
  */
 export function clearToken(site) {
   cache.delete(site._name);
+  for (const clear of cacheClearers) clear(site);
+}
+
+/** Other per-site token caches cleared with this one (token exchange). */
+const cacheClearers = new Set();
+
+/**
+ * Register another per-site token cache to clear on the 401 retry path.
+ * @param {(site: object) => void} clear
+ * @returns {void}
+ */
+export function registerTokenCacheClearer(clear) {
+  cacheClearers.add(clear);
 }
