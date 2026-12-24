@@ -55,6 +55,9 @@ export const NO_WRITE_SCOPE_REFUSAL =
 /** Re-exchange this many ms before the earlier expiry, to absorb clock skew. */
 const EXPIRY_SKEW_MS = 30_000;
 
+/** Read-token lifetime assumed when the response carries no expires_in. */
+const DEFAULT_LIFETIME_MS = 60_000;
+
 /** Token-endpoint abort timeout. Matches the client_credentials manager. */
 const EXCHANGE_TIMEOUT_MS = 30_000;
 
@@ -109,8 +112,19 @@ export function validateTokenExchangeConfig(site, name = site?._name ?? "") {
   if (typeof oauth.clientId !== "string" || oauth.clientId.trim() === "") {
     throw new SecurityError(`Site "${name}": a token-exchange oauth block needs a clientId.`);
   }
+  if (oauth.audienceScope !== undefined
+    && (typeof oauth.audienceScope !== "string" || !/^[A-Za-z0-9._:-]+$/.test(oauth.audienceScope.trim()))) {
+    throw new SecurityError(`Site "${name}": oauth.audienceScope must be a single scope name.`);
+  }
   if (!Array.isArray(oauth.scopes) || oauth.scopes.length === 0) {
     throw new SecurityError(`Site "${name}": a token-exchange oauth block needs a scopes ceiling.`);
+  }
+  const apis = Array.isArray(site.api) ? site.api : [site.api ?? "jsonapi"];
+  if (!apis.includes("jsonapi") || apis.some((api) => api !== "jsonapi" && api !== "auto")) {
+    throw new SecurityError(`Site "${name}": a token-exchange site covers JSON:API only; set "api": "jsonapi".`);
+  }
+  if (site.serverTools) {
+    throw new SecurityError(`Site "${name}": Drupal-side MCP tools (serverTools) are not available on a token-exchange site.`);
   }
   if (site.apiToken || site.apiTokenEnv || site.username || site.password || site.pkce) {
     throw new SecurityError(
@@ -121,7 +135,7 @@ export function validateTokenExchangeConfig(site, name = site?._name ?? "") {
 
 /**
  * Scopes to request for this call: inbound ∩ ceiling, without write-class
- * scopes unless the request mutates.
+ * scopes, plus mcp_write when the request mutates.
  *
  * @param {string[]} ceiling Site `oauth.scopes`.
  * @param {readonly string[]} inbound Inbound token scopes.
@@ -131,9 +145,11 @@ export function validateTokenExchangeConfig(site, name = site?._name ?? "") {
  */
 export function exchangeScopes(ceiling, inbound, write) {
   const held = new Set((inbound ?? []).map(String));
+  // A content write needs mcp_write only. mcp_config is never requested:
+  // config is not written through this grant.
   const scopes = [...new Set((ceiling ?? []).map(String))]
     .filter((scope) => held.has(scope))
-    .filter((scope) => write || !WRITE_CLASS_SCOPES.includes(scope));
+    .filter((scope) => (write && scope === "mcp_write") || !WRITE_CLASS_SCOPES.includes(scope));
   if (write && !scopes.includes("mcp_write")) {
     throw new SecurityError(NO_WRITE_SCOPE_REFUSAL);
   }
@@ -172,15 +188,22 @@ function inboundCaller() {
 async function requestExchange(site, subjectToken, scopes) {
   const { oauth } = site;
   const url = String(oauth.tokenUrl).trim();
+  if (typeof oauth.clientSecret !== "string" || oauth.clientSecret === "") {
+    throw new OAuthError(`Token exchange for ${site._name} has no client secret configured.`);
+  }
+  // An authorization server may add the audience through a client scope the
+  // requester must ask for (Keycloak's optional audience scope). It names an
+  // audience, not a permission, so it is not intersected with the caller.
+  const audienceScope = typeof oauth.audienceScope === "string" ? oauth.audienceScope.trim() : "";
   const body = new URLSearchParams({
     grant_type: TOKEN_EXCHANGE_GRANT_URN,
     subject_token: subjectToken,
     subject_token_type: ACCESS_TOKEN_TYPE,
     requested_token_type: ACCESS_TOKEN_TYPE,
     audience: oauth.audience.trim(),
-    scope: scopes.join(" "),
+    scope: (audienceScope ? [audienceScope, ...scopes] : scopes).join(" "),
     client_id: oauth.clientId,
-    client_secret: oauth.clientSecret ?? "",
+    client_secret: oauth.clientSecret,
   });
 
   let res;
@@ -220,8 +243,21 @@ async function requestExchange(site, subjectToken, scopes) {
   if (data.issued_token_type !== undefined && data.issued_token_type !== ACCESS_TOKEN_TYPE) {
     throw new OAuthError(`Token exchange for ${site._name} returned an unexpected token type.`, res.status);
   }
-  const expiresIn = Number(data.expires_in) || 0;
-  return { token: data.access_token, expiresAt: Date.now() + expiresIn * 1000 };
+  if (typeof data.scope === "string") {
+    const requested = new Set(scopes);
+    const granted = data.scope.split(/\s+/).filter(Boolean);
+    const writeRequested = scopes.some((scope) => WRITE_CLASS_SCOPES.includes(scope));
+    const extra = granted.filter((scope) => WRITE_CLASS_SCOPES.includes(scope) && (!writeRequested || !requested.has(scope)));
+    if (extra.length > 0) {
+      // A write scope the connector did not ask for (for example a default
+      // client scope on the requester) would make a cached read token a
+      // write token. Refuse instead.
+      throw new OAuthError(`Token exchange for ${site._name} returned unrequested write scopes.`, res.status);
+    }
+  }
+  const expiresIn = Number(data.expires_in);
+  const lifetimeMs = Number.isFinite(expiresIn) && expiresIn > 0 ? expiresIn * 1000 : DEFAULT_LIFETIME_MS;
+  return { token: data.access_token, expiresAt: Date.now() + lifetimeMs };
 }
 
 /**
@@ -276,11 +312,12 @@ export async function getExchangedToken(site, { write = false } = {}) {
   const pending = requestExchange(site, bearer, scopes)
     .then((entry) => {
       const bounded = { token: entry.token, expiresAt: Math.min(entry.expiresAt, inboundExpiresAt) };
-      cache.set(key, bounded);
+      // A clear that ran while this exchange was in flight wins.
+      if (cache.get(key) === pending) cache.set(key, bounded);
       return bounded;
     })
     .catch((err) => {
-      cache.delete(key);
+      if (cache.get(key) === pending) cache.delete(key);
       throw err;
     });
   cache.set(key, pending);
@@ -311,7 +348,13 @@ export function callerCacheScope(site) {
  * @returns {void}
  */
 export function clearExchangedTokens(site) {
-  const prefix = `${site._name}\u0000`;
+  // Inside a request, drop only this caller's tokens: one caller's 401 must
+  // not flush every other caller's cache. Outside a request, drop the site.
+  const bearer = currentAuthSession()?.bearer;
+  const caller = typeof bearer === "string" && bearer.trim() !== ""
+    ? `${createHash("sha256").update(bearer.trim()).digest("hex")}\u0000`
+    : "";
+  const prefix = `${site._name}\u0000${caller}`;
   for (const key of [...cache.keys()]) {
     if (key.startsWith(prefix)) cache.delete(key);
   }

@@ -70,6 +70,21 @@ function cacheKey(site) {
   return scope ? `${base}\0${scope}` : base;
 }
 
+/** Upper bound on cached documents (caller partitions grow with tokens). */
+const MAX_CACHE_ENTRIES = 256;
+
+/**
+ * Drop expired documents and keep the cache bounded.
+ * @returns {void}
+ */
+function pruneContextCache() {
+  const now = Date.now();
+  for (const [key, value] of cache) {
+    if (now - value.at > value.ttl) cache.delete(key);
+  }
+  while (cache.size >= MAX_CACHE_ENTRIES) cache.delete(cache.keys().next().value);
+}
+
 /**
  * Drop cached schema documents. Tests call this between cases.
  * @returns {void}
@@ -162,6 +177,7 @@ async function loadTextFormatContext(site, key) {
   } catch {
     document = null;
   }
+  pruneContextCache();
   cache.set(key, {
     at: Date.now(),
     document,

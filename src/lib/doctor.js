@@ -471,6 +471,13 @@ export async function runDoctor(options = {}) {
         ? "Skipped after reachability failed (requireGovernance is on)."
         : "Skipped after reachability failed.",
     ));
+  } else if (isTokenExchangeSite(site)) {
+    checks.push(check(
+      "readiness",
+      "Source governance contract_ready",
+      SKIPPED,
+      "The site acts as the signed-in caller (token exchange); doctor has no caller token to check readiness with.",
+    ));
   } else {
     try {
       if (!Object.keys(authHeaders).length && hasCredential(site)) {
