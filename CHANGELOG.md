@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.11.0] - 2026-12-23
+
+### Added
+- A `token-exchange` site grant: in hosted mode, the connector exchanges the signed-in caller's access token (RFC 8693) for a Drupal-audience token for that caller, so Drupal records the person, not a shared account, as the revision author. Scopes are the caller's scopes within the site ceiling. Writes always get a fresh, write-scoped exchange. Missing caller, a failed exchange, or a write without `mcp_write` is refused, with no fallback to a shared credential. GraphQL and Drupal-side MCP tools are refused on such a site. See `docs/token-exchange.md` (#597).
+
+### Fixed
+- Live `drupal-mcp-verify` reports the configured browser sign-in scopes on the evidence subject instead of an empty list. Token-gated live checks are not applicable for that sign-in mode, because the live check mints only client-credentials tokens and must not run the entitlement probe against an empty grant. (DEV-1940, #591)
+- Static `drupal-mcp-verify` now runs the same mixed-mode validation as the runtime and reports a site that combines OAuth client credentials with browser sign-in before judging scopes or governance (DEV-1941, #592).
+- GraphQL `introspect()` now returns the full entity resource surface (`media`, `taxonomy_term`, `user`, `paragraph`, `block_content`) instead of only node bundles, matching `listResourceTypes()` and JSON:API.
+
 ## [5.10.1] - 2026-12-21
 
 ### Changed
