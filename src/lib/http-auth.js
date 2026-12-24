@@ -287,6 +287,27 @@ export function writeUnauthorized(res, {
 }
 
 /**
+ * Scopes advertised in protected-resource metadata: every required scope,
+ * then any extra `auth.scopesSupported` entries, de-duplicated. Advertising
+ * only tells clients what to request; enforcement stays `requiredScopes`
+ * plus the per-tool scope checks.
+ *
+ * @param {unknown} required `auth.requiredScopes`.
+ * @param {unknown} supported `auth.scopesSupported`.
+ * @returns {string[]}
+ */
+export function advertisedScopes(required, supported) {
+  const names = [
+    ...(Array.isArray(required) ? required : []),
+    ...(Array.isArray(supported) ? supported : []),
+  ]
+    .filter((value) => typeof value === "string")
+    .map((value) => value.trim())
+    .filter(Boolean);
+  return [...new Set(names)];
+}
+
+/**
  * RFC 9728 Protected Resource Metadata document.
  * @param {object} fields
  * @returns {object}
@@ -1157,6 +1178,7 @@ export function resolveInboundAuthConfig(cfg = {}, env = process.env) {
     audience,
     resource,
     requiredScopes: Array.isArray(auth.requiredScopes) ? auth.requiredScopes.map(String) : [],
+    scopesSupported: advertisedScopes(auth.requiredScopes, auth.scopesSupported),
     allowedPrincipals: normalizeAllowedPrincipals(auth.allowedPrincipals),
     revocationFile: env.MCP_REVOCATION_FILE || auth.revocationFile || "",
     introspectionUrl: env.MCP_INTROSPECTION_URL || auth.introspectionUrl || "",
@@ -1275,7 +1297,7 @@ export async function createInboundHttpsAuth({ inboundCfg, fetchFn = fetch }) {
     protectedResource: protectedResourceMetadata({
       resource,
       authorizationServers: [advertisedIssuer],
-      scopesSupported: inboundCfg.requiredScopes,
+      scopesSupported: advertisedScopes(inboundCfg.requiredScopes, inboundCfg.scopesSupported),
     }),
     resourceMetadataUrl,
     ...(revocationStore ? {

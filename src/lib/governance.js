@@ -69,6 +69,22 @@ export function requiresGovernance(site) {
   return site?.requireGovernance === true;
 }
 
+/** Upper bound on cached verdicts (caller partitions grow with tokens). */
+const MAX_CACHE_ENTRIES = 1024;
+
+/**
+ * Drop stale verdicts and keep the cache bounded. Caller-partitioned keys
+ * (token-exchange sites) accumulate one row per inbound token otherwise.
+ * @returns {void}
+ */
+function pruneCallerPartitions() {
+  const now = Date.now();
+  for (const [key, value] of cache) {
+    if (now - value.checkedAt > Math.max(OK_TTL_MS, FAIL_TTL_MS)) cache.delete(key);
+  }
+  while (cache.size > MAX_CACHE_ENTRIES) cache.delete(cache.keys().next().value);
+}
+
 /**
  * Cache key for a site's verdict. A token-exchange site answers per caller,
  * so its verdict is partitioned by caller (see callerCacheScope); other
@@ -111,6 +127,7 @@ export async function verifySourceGovernance(site, { force = false, timeoutMs } 
   const promise = probeReadiness(site, timeoutMs)
     .then((result) => {
       cache.set(key, result);
+      pruneCallerPartitions();
       return result;
     })
     .finally(() => {

@@ -19,6 +19,7 @@ import { getAccessToken, clearToken, OAuthError } from "../../src/lib/oauth.js";
 import { authHeadersAsync, TOKEN_EXCHANGE_SURFACE_REFUSAL } from "../../src/lib/config.js";
 import { runWithIdentity } from "../../src/lib/principal.js";
 import { SecurityError } from "../../src/lib/security.js";
+import { advertisedScopes, resolveInboundAuthConfig } from "../../src/lib/http-auth.js";
 
 const TOKEN_URL = "https://auth.example.test/realms/acme/protocol/openid-connect/token";
 
@@ -256,5 +257,78 @@ describe("token-exchange config validation", () => {
 
   it("accepts a loopback HTTP tokenUrl for local development", () => {
     expect(() => validateTokenExchangeConfig(site("prod", { tokenUrl: "http://127.0.0.1:8080/token" }))).not.toThrow();
+  });
+});
+
+describe("audience scope", () => {
+  it("always requests the configured audience scope, without treating it as a permission", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(exchanged("r"));
+    await asCaller(caller(["mcp_read"]), "in-1", () =>
+      getExchangedToken(site("prod", { audienceScope: "drupal-prod-audience" })));
+    expect(formOf(vi.mocked(fetch).mock.calls[0]).get("scope")).toBe("drupal-prod-audience mcp_read");
+  });
+
+  it("refuses an audience scope that is not a single scope name", () => {
+    expect(() => validateTokenExchangeConfig(site("prod", { audienceScope: "a b" }))).toThrow(SecurityError);
+  });
+});
+
+describe("advertised scopes for clients that write", () => {
+  it("always advertises the required scopes, then the extras, once each", () => {
+    expect(advertisedScopes(["mcp_read"], ["basic", "mcp_read", "mcp_write", " ", 7])).toEqual([
+      "mcp_read", "basic", "mcp_write",
+    ]);
+  });
+
+  it("advertising extra scopes never makes them required", () => {
+    const cfg = resolveInboundAuthConfig({
+      auth: { requiredScopes: ["mcp_read"], scopesSupported: ["mcp_config_read", "mcp_write"] },
+    }, {});
+    expect(cfg.requiredScopes).toEqual(["mcp_read"]);
+    expect(cfg.scopesSupported).toEqual(["mcp_read", "mcp_config_read", "mcp_write"]);
+  });
+});
+
+describe("review hardening", () => {
+  it("refuses a read exchange that comes back with a write scope", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce({
+      ok: true, status: 200, json: async () => ({ access_token: "x", expires_in: 300, scope: "mcp_read mcp_write" }),
+    });
+    await expect(asCaller(caller(["mcp_read", "mcp_write"]), "in-1", () => getExchangedToken(site())))
+      .rejects.toBeInstanceOf(OAuthError);
+  });
+
+  it("a write asks for mcp_write only, never mcp_config", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(exchanged("w"));
+    await asCaller(caller(["mcp_read", "mcp_write", "mcp_config"]), "in-1", () =>
+      getExchangedToken(site("prod", { scopes: ["mcp_read", "mcp_write", "mcp_config"] }), { write: true }));
+    expect(formOf(vi.mocked(fetch).mock.calls[0]).get("scope")).toBe("mcp_read mcp_write");
+  });
+
+  it("one caller's 401 clears only that caller's cached token", async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(exchanged("a1"))
+      .mockResolvedValueOnce(exchanged("b1"))
+      .mockResolvedValueOnce(exchanged("a2"));
+    const a = caller(["mcp_read"], { sub: "a" });
+    const b = caller(["mcp_read"], { sub: "b" });
+    await asCaller(a, "in-a", () => getExchangedToken(site()));
+    await asCaller(b, "in-b", () => getExchangedToken(site()));
+    asCaller(a, "in-a", () => clearToken(site()));
+    expect(await asCaller(a, "in-a", () => getExchangedToken(site()))).toBe("a2");
+    expect(await asCaller(b, "in-b", () => getExchangedToken(site()))).toBe("b1");
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it("refuses to send an empty client secret", async () => {
+    await expect(asCaller(caller(["mcp_read"]), "in-1", () =>
+      getExchangedToken(site("prod", { clientSecret: "" })))).rejects.toBeInstanceOf(OAuthError);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("refuses GraphQL-only and serverTools sites at load", () => {
+    expect(() => validateTokenExchangeConfig({ ...site(), api: "graphql" })).toThrow(SecurityError);
+    expect(() => validateTokenExchangeConfig({ ...site(), serverTools: { url: "/mcp" } })).toThrow(SecurityError);
+    expect(() => validateTokenExchangeConfig({ ...site(), api: "jsonapi" })).not.toThrow();
   });
 });
