@@ -19,6 +19,7 @@
 
 import { createHash } from "node:crypto";
 import { CLIENT_VERSION, assertSingleAuthMode } from "./config.js";
+import { siteGrantConfigFindings } from "./grant-row.js";
 import { resolveInboundAuthConfig, resolveInboundAuthMode } from "./http-auth.js";
 import { httpStatusOf } from "./error-status.js";
 import { advertisedServerToolNames, serverToolCandidates, SERVER_TOOL_IDS } from "./server-tools.js";
@@ -435,6 +436,7 @@ export function verifyStatic(config, { source = "config", now = () => new Date()
       inboundFindings.push("auth.introspectionUrl is not HTTPS.");
     }
   }
+  inboundFindings.push(...siteGrantConfigFindings(config?.auth));
   const transportName = env.MCP_TRANSPORT || "stdio";
   if (transportName === "https" || transportName === "http") {
     const decision = resolveInboundAuthMode({

@@ -36,6 +36,7 @@ export const RESERVED_PRINCIPAL_ARG_KEYS = Object.freeze([
   "user", "uid", "principal", "tenant", "tenant_id", "tenantId",
   "act", "on_behalf_of", "onBehalfOf", "sub", "iss", "azp",
   "client_id", "user_id", "userId", "actor", "scope", "scopes", "subject",
+  "groups", "roles", "realm_access",
 ]);
 
 /** Header names that must never become tenant or principal. */

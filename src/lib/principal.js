@@ -9,8 +9,8 @@
  * (DEV-845); a leftover null on a network surface discovers nothing.
  *
  * Caller-supplied site, environment, tenant, target, actor, delegator,
- * policy, digest, or scope fields are hints. They never become authority.
- * Empty inbound scopes are no grants, not a wildcard.
+ * policy, digest, scope, groups, or roles fields are hints. They never
+ * become authority. Empty inbound scopes are no grants, not a wildcard.
  */
 
 import { getDefaultSiteName, getInboundGrants } from "./config.js";
@@ -20,7 +20,7 @@ import { grantedScopesSatisfy } from "./scope-satisfaction.js";
 import { resolveSecurityConfig, SecurityError } from "./security.js";
 import { networkToolScopeDenial, requiredScopesForTool } from "./tool-scopes.js";
 import { lookupWorkflow } from "./workflow-index.js";
-import { principalGrantRow } from "./grant-row.js";
+import { principalGrantRow, resolveSiteGrantNames } from "./grant-row.js";
 import { identityStore } from "./request-context.js";
 
 /**
@@ -390,7 +390,9 @@ export function resolvePolicy({ identity = null, policies = null } = {}) {
 /**
  * Site names this principal may address. Unknown names in a grant are dropped.
  * A JWT principal with no grant-table entry and no `sites` claim is entitled
- * to nothing (DEV-848). Local operators still see every configured name.
+ * to nothing (DEV-848). Group and role rows union; a matching `sub:` allow
+ * list replaces them; deny always wins. Local operators still see every
+ * configured name.
  *
  * @param {object|null} identity
  * @param {string[]} configuredNames
@@ -403,9 +405,7 @@ export function resolveGrantedSiteNames(identity, configuredNames, grants) {
   const grantMap = grants === undefined ? getInboundGrants() : grants;
 
   if (grantMap) {
-    const listed = principalGrantRow(grantMap, identity);
-    if (!Array.isArray(listed)) return [];
-    return listed.map(String).filter((name) => known.has(name));
+    return resolveSiteGrantNames(grantMap, identity).filter((name) => known.has(name));
   }
 
   if (Array.isArray(identity.sites)) {
