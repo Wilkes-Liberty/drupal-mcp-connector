@@ -23,6 +23,7 @@ import { resolveInboundAuthConfig, resolveInboundAuthMode } from "./http-auth.js
 import { httpStatusOf } from "./error-status.js";
 import { advertisedServerToolNames, serverToolCandidates, SERVER_TOOL_IDS } from "./server-tools.js";
 import { getConfiguredScopes } from "./security.js";
+import { isTokenExchangeSite } from "./token-exchange.js";
 
 /** Check outcome vocabulary.
  *
@@ -523,13 +524,21 @@ const BROWSER_LIVE_SCOPE_REASON =
   "live scope verification is not available for browser sign-in: this check mints only client-credentials tokens and cannot exercise an interactive PKCE session.";
 
 /**
+ * A token-exchange site acts as the signed-in caller; this check has no
+ * caller token to exchange, so token-gated live checks are not applicable.
+ */
+const TOKEN_EXCHANGE_LIVE_SCOPE_REASON =
+  "live scope verification is not available for token exchange: the site acts as the signed-in caller, and this check has no caller token to exchange.";
+
+/**
  * Which live authentication mode the site is configured for.
  * Browser sign-in takes precedence, matching getConfiguredScopes.
  * @param {object} site Resolved site config.
- * @returns {"browser"|"client_credentials"|null}
+ * @returns {"browser"|"token_exchange"|"client_credentials"|null}
  */
 function liveSignInMode(site) {
   if (site?.pkce) return "browser";
+  if (isTokenExchangeSite(site)) return "token_exchange";
   if (site?.oauth) return "client_credentials";
   return null;
 }
@@ -710,7 +719,9 @@ export async function verifyLive(site, { transport, callTool = null, listTools =
   const httpsOk = baseUrl.startsWith("https://") || isLoopback(baseUrl);
   const scopes = getConfiguredScopes(site);
   const signIn = liveSignInMode(site);
-  const browserSignIn = signIn === "browser";
+  // Neither browser sign-in nor token exchange has a principal this tool can mint.
+  const browserSignIn = signIn === "browser" || signIn === "token_exchange";
+  const noMintReason = signIn === "token_exchange" ? TOKEN_EXCHANGE_LIVE_SCOPE_REASON : BROWSER_LIVE_SCOPE_REASON;
 
   // --- transport -----------------------------------------------------------
   const health = httpsOk ? await attempt(transport, joinUrl(baseUrl, "/drupal-mcp/health")) : null;
@@ -738,7 +749,7 @@ export async function verifyLive(site, { transport, callTool = null, listTools =
         "The principal authenticates, and anonymous access is refused",
         [],
         { signIn, scopes },
-        { notApplicable: true, skipReason: BROWSER_LIVE_SCOPE_REASON },
+        { notApplicable: true, skipReason: noMintReason },
       ),
     );
   } else if (!oauth?.clientId || !oauth?.clientSecret) {
@@ -820,7 +831,7 @@ export async function verifyLive(site, { transport, callTool = null, listTools =
   // this tool, so the same checks are not applicable instead of skipped.
   const unauthenticated = browserSignIn || (Boolean(oauth?.clientId && oauth?.clientSecret) && !token);
   const noTokenSkip = browserSignIn
-    ? { notApplicable: true, skipReason: BROWSER_LIVE_SCOPE_REASON }
+    ? { notApplicable: true, skipReason: noMintReason }
     : {
       skipped: true,
       skipReason: "the principal has no usable access token, so a refusal here would prove nothing about policy.",

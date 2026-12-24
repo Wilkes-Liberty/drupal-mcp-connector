@@ -17,6 +17,7 @@ import {
   getSiteConfig,
 } from "./config.js";
 import { resolveSecurityConfig, getSecuritySummary } from "./security.js";
+import { isTokenExchangeSite } from "./token-exchange.js";
 import { detectVersionSkew, extractReportedVersions, versionSkewCheck } from "./version-skew.js";
 import { formatTransportPresetHelp, isReservedDocumentationHost, isTailscaleMagicDnsHost } from "./transports.js";
 
@@ -327,6 +328,13 @@ export async function runDoctor(options = {}) {
 
   if (!reachOk) {
     checks.push(check("auth", "Auth accepted (not 401)", SKIPPED, "Skipped after reachability failed."));
+  } else if (isTokenExchangeSite(site)) {
+    checks.push(check(
+      "auth",
+      "Auth accepted (not 401)",
+      SKIPPED,
+      "The site acts as the signed-in caller (token exchange); doctor has no caller token to exchange.",
+    ));
   } else if (!hasCredential(site)) {
     checks.push(check(
       "auth",

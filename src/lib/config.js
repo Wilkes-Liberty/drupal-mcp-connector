@@ -12,6 +12,11 @@ import { resolve }                       from "node:path";
 import { validateBaseUrl }               from "./validate.js";
 import { SecurityError }                 from "./security.js";
 import { getAccessToken }                from "./oauth.js";
+import {
+  getExchangedToken,
+  isTokenExchangeSite,
+  validateTokenExchangeConfig,
+} from "./token-exchange.js";
 import { getPkceToken, validatePkceConfig } from "./pkce-login.js";
 import { assertGrantKeyKinds, warnUntypedGrantKeys } from "./grant-row.js";
 import { brandIcon, DEFAULT_RESOURCE_NAME, resourceDisplayName } from "./presentation.js";
@@ -269,6 +274,7 @@ function validateConfig(cfg) {
     site.baseUrl = validateBaseUrl(site.baseUrl, name);
 
     validateSitePkce(site);
+    validateTokenExchangeConfig(site, name);
     if (!site.apiToken && !(site.username && site.password) && !site.oauth && !site.pkce) {
       console.warn(
         `[drupal-mcp-connector] Warning: site "${name}" has no apiToken, username/password, or oauth block. ` +
@@ -529,16 +535,34 @@ export function authHeaders(site) {
   return {};
 }
 
+/** Refusal for a Drupal surface the token-exchange grant does not cover. */
+export const TOKEN_EXCHANGE_SURFACE_REFUSAL =
+  "This site acts as the signed-in caller (token exchange), which covers JSON:API and the " +
+  "governance readiness and context endpoints only. GraphQL and Drupal-side MCP tools are not available on it.";
+
 /**
  * Async variant of authHeaders. For OAuth2 sites it resolves a Bearer token
  * from the token manager (acquiring/refreshing as needed); for all other sites
  * it falls back to the synchronous static-credential path.
+ *
+ * A token-exchange site resolves a token for the signed-in caller. Pass
+ * `write: true` for a mutating request so it gets a fresh, write-scoped
+ * exchange. Only the JSON:API surface (and the Sentinel readiness and context
+ * GETs, which use the default) is covered; any other `surface` is refused
+ * rather than sent with a shared credential.
+ *
  * @param {object} site
+ * @param {{write?: boolean, surface?: "jsonapi"|"graphql"|"mcp"}} [options]
  * @returns {Promise<object>} Headers object
  */
-export async function authHeadersAsync(site) {
+export async function authHeadersAsync(site, options = {}) {
   validateSitePkce(site);
   if (site.pkce) return authHeaders(site);
+  if (isTokenExchangeSite(site)) {
+    const surface = options.surface ?? "jsonapi";
+    if (surface !== "jsonapi") throw new SecurityError(TOKEN_EXCHANGE_SURFACE_REFUSAL);
+    return { Authorization: `Bearer ${await getExchangedToken(site, { write: options.write === true })}` };
+  }
   if (site.oauth) {
     return { Authorization: `Bearer ${await getAccessToken(site)}` };
   }

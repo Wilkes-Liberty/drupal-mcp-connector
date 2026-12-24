@@ -21,6 +21,7 @@ import { authHeadersAsync, clientHeaders } from "./config.js";
 import { catalogAwareTimeout } from "./catalog-signal.js";
 import { keepAliveAgentFor } from "./http-agents.js";
 import { DIAGNOSTIC_TOOLS } from "./principal.js";
+import { callerCacheScope } from "./token-exchange.js";
 
 /** Listing wait for readiness verdicts. The probe itself is not aborted. */
 export const LISTING_READINESS_TIMEOUT_MS = 4_000;
@@ -69,6 +70,20 @@ export function requiresGovernance(site) {
 }
 
 /**
+ * Cache key for a site's verdict. A token-exchange site answers per caller,
+ * so its verdict is partitioned by caller (see callerCacheScope); other
+ * sites keep one verdict per site.
+ *
+ * @param {object} site Resolved site config.
+ * @returns {string}
+ */
+function governanceCacheKey(site) {
+  const base = site?._name ?? site?.baseUrl;
+  const scope = site ? callerCacheScope(site) : "";
+  return scope ? `${base}\0${scope}` : base;
+}
+
+/**
  * Verify the site's source-governance contract, with a short-lived cache.
  *
  * Never throws: the result carries `ok` plus a stable `reason` on failure.
@@ -82,7 +97,7 @@ export function requiresGovernance(site) {
  * @returns {Promise<{ok: boolean, reason: string|null, checkedAt: number}>}
  */
 export async function verifySourceGovernance(site, { force = false, timeoutMs } = {}) {
-  const key = site._name ?? site.baseUrl;
+  const key = governanceCacheKey(site);
   const cached = cache.get(key);
   if (!force && cached) {
     const age = Date.now() - cached.checkedAt;
@@ -173,7 +188,7 @@ async function probeReadiness(site, timeoutMs) {
  * @returns {{ok: boolean, reason: string|null, checkedAt: number}|null}
  */
 function cachedSourceGovernance(site) {
-  const key = site?._name ?? site?.baseUrl;
+  const key = governanceCacheKey(site);
   const cached = cache.get(key);
   if (!cached) return null;
   const age = Date.now() - cached.checkedAt;
