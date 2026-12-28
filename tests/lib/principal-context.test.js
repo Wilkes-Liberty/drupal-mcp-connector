@@ -34,7 +34,9 @@ const identity = (over = {}) => ({
 
 describe("freezePrincipalContext", () => {
   it("documents spoofable tenant fields that never become authority", () => {
-    expect(RESERVED_PRINCIPAL_ARG_KEYS).toEqual(expect.arrayContaining(["tenant", "tenant_id", "tenantId"]));
+    expect(RESERVED_PRINCIPAL_ARG_KEYS).toEqual(expect.arrayContaining([
+      "tenant", "tenant_id", "tenantId", "groups", "roles", "realm_access",
+    ]));
     expect(SPOOFABLE_TENANT_HEADERS).toEqual(expect.arrayContaining([
       "x-mcp-tenant", "x-forwarded-tenant",
     ]));

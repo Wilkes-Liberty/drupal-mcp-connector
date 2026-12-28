@@ -151,13 +151,15 @@ and `MCP_ALLOW_UNAUTHENTICATED` are not read. Startup refuses without all of:
 - `auth.issuer` + `auth.audience` (an HTTPS resource identifier) and RFC 7662
   introspection (`auth.introspectionUrl` plus client credentials), at any bind
   host including loopback;
-- a non-empty `auth.grants` table (`sub:<value>` or `client:<value>` → site
-  names; a matching `sub:` row is used before a matching `client:` row, as
-  for `auth.actors`). Bare keys keep the older lookup and log a startup
-  warning. Mixing a typed key with a bare key of the same value refuses
-  startup. A JWT principal with no grant entry and no `sites` claim is
-  entitled to no sites on every surface (DEV-848); the edge additionally
-  refuses to start without the table;
+- a non-empty `auth.grants` table (`sub:<value>`, `client:<value>`,
+  `group:<value>`, or `role:<value>` → site names, or `{ allow, deny,
+  revoked }`). A matching `sub:` allow list overrides group/role/client
+  allows; deny always wins. `group:` matches the verified `groups` claim;
+  `role:` matches `roles` or `realm_access.roles`. Bare keys keep the
+  older lookup and log a startup warning. Mixing a typed key with a bare
+  key of the same value refuses startup. A JWT principal with no grant
+  entry and no `sites` claim is entitled to no sites on every surface
+  (DEV-848); the edge additionally refuses to start without the table;
 - optional `auth.tenantGrants` (`sub:<value>` or `client:<value>` → tenant
   agent ids). When present, tenant routing is token-resolved: the caller's
   `sub:` row, or else the `client:` / JWT `azp` row, selects the tenant. A

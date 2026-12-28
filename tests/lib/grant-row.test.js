@@ -6,8 +6,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   assertGrantKeyKinds,
+  assertNoMembershipGrantKeys,
+  assertSiteGrantRows,
+  membershipFromClaims,
+  mergeMembershipClaims,
   principalGrantKey,
   principalGrantRow,
+  resolveSiteGrantNames,
   untypedGrantKeys,
   warnUntypedGrantKeys,
 } from "../../src/lib/grant-row.js";
@@ -90,6 +95,14 @@ describe("assertGrantKeyKinds", () => {
       "auth.grants",
     )).toThrow(/auth\.grants has both a typed key and a bare key for "alice"/);
     expect(() => assertGrantKeyKinds(
+      { "group:mcp-access": ["typed"], "mcp-access": ["bare"] },
+      "auth.grants",
+    )).toThrow(/auth\.grants has both a typed key and a bare key for "mcp-access"/);
+    expect(() => assertGrantKeyKinds(
+      { "group:": ["sites"] },
+      "auth.grants",
+    )).toThrow(/auth\.grants key "group:" has an empty name/);
+    expect(() => assertGrantKeyKinds(
       { "client:desktop-app": ["typed"], "desktop-app": ["bare"] },
       "auth.tenantGrants",
     )).toThrow(/auth\.tenantGrants has both a typed key and a bare key for "desktop-app"/);
@@ -138,5 +151,198 @@ describe("warnUntypedGrantKeys", () => {
     warn.mockClear();
     warnUntypedGrantKeys({ "sub:alice": ["a"], "client:app": ["b"] }, "auth.grants");
     expect(warn).not.toHaveBeenCalled();
+
+    warn.mockClear();
+    warnUntypedGrantKeys({
+      "group:mcp-access": ["production"],
+      "role:content-editor": ["staging"],
+    }, "auth.grants");
+    expect(warn).not.toHaveBeenCalled();
   });
 });
+
+describe("membershipFromClaims", () => {
+  it("reads groups, roles, and realm_access.roles as string lists", () => {
+    expect(membershipFromClaims({
+      groups: ["mcp-access", "/ops"],
+      roles: "editor reviewer",
+      realm_access: { roles: ["offline_access", "editor"] },
+    })).toEqual({
+      groups: ["mcp-access", "/ops"],
+      roles: ["editor", "reviewer", "offline_access"],
+      malformed: false,
+    });
+  });
+
+  it("treats missing claims as empty membership, not malformed", () => {
+    expect(membershipFromClaims({ sub: "alice" })).toEqual({
+      groups: [], roles: [], malformed: false,
+    });
+  });
+
+  it("fails closed on a present claim that is not a string list", () => {
+    expect(membershipFromClaims({ groups: { name: "mcp-access" } }).malformed).toBe(true);
+    expect(membershipFromClaims({ groups: [1] }).malformed).toBe(true);
+    expect(membershipFromClaims({ groups: [{}] }).malformed).toBe(true);
+    expect(membershipFromClaims({ roles: true }).malformed).toBe(true);
+    expect(membershipFromClaims({ realm_access: "staff" }).malformed).toBe(true);
+    expect(membershipFromClaims({ realm_access: { roles: { editor: true } } }).malformed).toBe(true);
+  });
+});
+
+describe("mergeMembershipClaims", () => {
+  it("copies introspection membership when the JWT omitted it", () => {
+    const merged = mergeMembershipClaims(
+      { sub: "alice", aud: "https://mcp.example.com/mcp" },
+      { active: true, sub: "alice", groups: ["mcp-access"] },
+    );
+    expect(merged.groups).toEqual(["mcp-access"]);
+    expect(merged.sub).toBe("alice");
+  });
+
+  it("keeps signed membership when both sides agree", () => {
+    const jwt = { sub: "alice", groups: ["mcp-access"] };
+    expect(mergeMembershipClaims(jwt, { groups: ["mcp-access"] }).groups)
+      .toEqual(["mcp-access"]);
+  });
+
+  it("fails closed when JWT and introspection membership disagree", () => {
+    const merged = mergeMembershipClaims(
+      { sub: "alice", groups: ["mcp-access"] },
+      { groups: ["other-group"] },
+    );
+    expect(merged.groups).toBe(0);
+  });
+});
+
+describe("resolveSiteGrantNames group and role grants", () => {
+  const table = {
+    "group:mcp-access": ["production", "staging"],
+    "group:ops": ["development"],
+    "role:content-editor": ["staging"],
+    "sub:alice": ["development"],
+    "sub:blocked": [],
+    "sub:narrow": { deny: ["production"] },
+    "client:desktop-app": ["production"],
+  };
+
+  it("allows sites from a matching group claim", () => {
+    expect(resolveSiteGrantNames(table, {
+      sub: "carol", clientId: "other", groups: ["mcp-access"],
+    })).toEqual(["production", "staging"]);
+  });
+
+  it("matches a Keycloak path-style group to group:mcp-access", () => {
+    expect(resolveSiteGrantNames(table, { groups: ["/mcp-access"] }))
+      .toEqual(["production", "staging"]);
+  });
+
+  it("revokes access when the principal is no longer in the group", () => {
+    expect(resolveSiteGrantNames(table, {
+      sub: "carol", clientId: "other", groups: [],
+    })).toEqual([]);
+    expect(resolveSiteGrantNames(table, {
+      sub: "carol", groups: ["unrelated"],
+    })).toEqual([]);
+  });
+
+  it("unions sites from multiple matching groups", () => {
+    expect(resolveSiteGrantNames(table, {
+      groups: ["mcp-access", "ops"],
+    }).sort()).toEqual(["development", "production", "staging"]);
+  });
+
+  it("allows sites from a matching role claim", () => {
+    expect(resolveSiteGrantNames(table, {
+      sub: "dana", roles: ["content-editor"],
+    })).toEqual(["staging"]);
+  });
+
+  it("uses a per-sub allow list as an explicit override of group allows", () => {
+    expect(resolveSiteGrantNames(table, {
+      sub: "alice", groups: ["mcp-access"],
+    })).toEqual(["development"]);
+  });
+
+  it("grants a per-sub allow when the principal is not in any group", () => {
+    expect(resolveSiteGrantNames(table, { sub: "alice", groups: [] }))
+      .toEqual(["development"]);
+  });
+
+  it("denies every site when a per-sub row is an empty list, even with a group allow", () => {
+    expect(resolveSiteGrantNames(table, {
+      sub: "blocked", groups: ["mcp-access"],
+    })).toEqual([]);
+  });
+
+  it("lets a per-sub deny win over a group allow", () => {
+    expect(resolveSiteGrantNames(table, {
+      sub: "narrow", groups: ["mcp-access"],
+    })).toEqual(["staging"]);
+  });
+
+  it("lets a group deny win over another group's allow", () => {
+    expect(resolveSiteGrantNames({
+      "group:mcp-access": ["production", "staging"],
+      "group:blocked": { deny: ["production"] },
+    }, { groups: ["mcp-access", "blocked"] })).toEqual(["staging"]);
+  });
+
+  it("does not fall through to a client row when a matching sub row exists", () => {
+    expect(resolveSiteGrantNames(table, {
+      sub: "blocked", clientId: "desktop-app", groups: [],
+    })).toEqual([]);
+  });
+
+  it("keeps a client row when there is no sub row, unioned with groups", () => {
+    expect(resolveSiteGrantNames(table, {
+      sub: "nobody", clientId: "desktop-app", groups: ["ops"],
+    }).sort()).toEqual(["development", "production"]);
+  });
+
+  it("fails closed when membership claims are malformed and the table has group keys", () => {
+    expect(resolveSiteGrantNames(table, {
+      sub: "alice", membershipMalformed: true,
+    })).toEqual([]);
+    expect(resolveSiteGrantNames(table, {
+      sub: "alice", groups: { spoof: true },
+    })).toEqual([]);
+    expect(resolveSiteGrantNames(table, {
+      sub: "alice", groups: [1],
+    })).toEqual([]);
+  });
+
+  it("fails closed when a matching row is an unknown object shape", () => {
+    expect(resolveSiteGrantNames({
+      "group:mcp-access": { uuid: "not-a-grant" },
+    }, { groups: ["mcp-access"] })).toEqual([]);
+  });
+
+  it("does not consult membership when the table has only sub/client keys", () => {
+    expect(resolveSiteGrantNames({
+      "sub:alice": ["production"],
+    }, { sub: "alice", groups: { spoof: true } })).toEqual(["production"]);
+  });
+});
+
+describe("assertSiteGrantRows / assertNoMembershipGrantKeys", () => {
+  it("refuses an unknown object key on a site grant row", () => {
+    expect(() => assertSiteGrantRows({
+      "group:mcp-access": { uuid: "nope" },
+    }, "auth.grants")).toThrow(/auth\.grants "group:mcp-access" is not a site list/);
+  });
+
+  it("accepts allow/deny/revoked objects on site grants", () => {
+    expect(() => assertSiteGrantRows({
+      "group:mcp-access": { allow: ["production"], deny: ["staging"] },
+      "sub:alice": { revoked: true },
+    }, "auth.grants")).not.toThrow();
+  });
+
+  it("refuses group keys on tenant grant tables", () => {
+    expect(() => assertNoMembershipGrantKeys({
+      "group:mcp-access": ["tenant-a"],
+    }, "auth.tenantGrants")).toThrow(/auth\.tenantGrants does not accept group: or role: keys/);
+  });
+});
+

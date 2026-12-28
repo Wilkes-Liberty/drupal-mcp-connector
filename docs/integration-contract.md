@@ -98,10 +98,13 @@ granted scopes are the authoritative capability set; the connector's own preset
 
 On a network-facing HTTPS connector the **inbound** access token is a second
 principal (#178). Its scopes gate which MCP tools, resources, and prompts are
-discovered or invoked; optional `auth.grants` (`sub:<value>` or `client:<value>` → site names, matching `sub:` row first; bare keys keep the older lookup) gate
-which configured targets that principal may address. Caller-supplied site or
-scope arguments never become that grant. The inbound token is still never
-forwarded to Drupal.
+discovered or invoked; optional `auth.grants` (`sub:<value>`, `client:<value>`,
+`group:<value>`, or `role:<value>` → site names; group/role rows union; a
+matching `sub:` allow list overrides; deny wins; bare keys keep the older
+lookup) gate which configured targets that principal may address.
+Caller-supplied site, group, role, or scope arguments never become that
+grant. Membership comes only from the introspected (and, when verified,
+signed) token. The inbound token is still never forwarded to Drupal.
 
 The connector **proposes** a frozen principal; Drupal
 (mcp_sentinel) **disposes**. Each tool call forwards the verified

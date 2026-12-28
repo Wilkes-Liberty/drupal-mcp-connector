@@ -96,7 +96,14 @@ import {
   promotionsRequired,
   resolveEligiblePromotion,
 } from "../policy-promotion.js";
-import { assertGrantKeyKinds, principalGrantKey, principalGrantRow } from "../grant-row.js";
+import {
+  assertGrantKeyKinds,
+  assertNoMembershipGrantKeys,
+  assertSiteGrantRows,
+  freezeSiteGrantValue,
+  principalGrantKey,
+  principalGrantRow,
+} from "../grant-row.js";
 import { DIAGNOSTIC_TOOLS, resolveActor, resolveGrantedSites, resolvePolicy } from "../principal.js";
 import {
   attributedTenant,
@@ -604,18 +611,25 @@ function grantIds(values) {
 
 /**
  * Normalize a site or tenant grant table. Comment keys are dropped; a row
- * that is not a list becomes an empty grant (a denial).
+ * that is not a list becomes an empty grant (a denial). Site tables may
+ * keep `{ allow, deny, revoked }` rows.
  *
  * @param {object|null} grants
+ * @param {{siteRows?: boolean}} [options]
  * @returns {object|null}
  */
-export function normalizeGrants(grants) {
+export function normalizeGrants(grants, { siteRows = false } = {}) {
   if (!grants || typeof grants !== "object" || Array.isArray(grants)) return null;
   const entries = Object.entries(grants)
     .filter(([key]) => !key.startsWith("_"))
     // A row that is not a list denies rather than disappearing (and letting
     // the same token fall back to a broader client row).
-    .map(([key, sites]) => [key, Array.isArray(sites) ? grantIds(sites) : []]);
+    .map(([key, sites]) => [
+      key,
+      siteRows
+        ? freezeSiteGrantValue(sites)
+        : (Array.isArray(sites) ? grantIds(sites) : []),
+    ]);
   return entries.length ? Object.fromEntries(entries) : null;
 }
 
@@ -660,7 +674,8 @@ function byteLength(value) {
  * @param {{issuer: string, audience: string}} options.auth Inbound
  *   resource-server config (`resolveInboundAuthConfig` shape). Mandatory.
  * @param {object} options.grants Non-empty site-name grant table keyed by
- *   inbound `sub` or client id (`sub` row first).
+ *   inbound `sub`, client id, group, or role (`sub` allow list overrides
+ *   group/role/client allows; deny wins).
  * @param {object|null} [options.tenantGrants] Optional tenant agent-id table
  *   keyed by inbound `sub` or client id (`sub` row first). When present,
  *   tenant routing is grant-authoritative.
@@ -764,7 +779,7 @@ export async function startEdge({
       + "on this network surface.",
     );
   }
-  const grantTable = normalizeGrants(grants);
+  const grantTable = normalizeGrants(grants, { siteRows: true });
   if (!grantTable) {
     throw new EdgeStartupError(
       "Relay edge refuses to start without a non-empty auth.grants table. "
@@ -781,9 +796,19 @@ export async function startEdge({
     : null;
   try {
     assertGrantKeyKinds(grantTable, "auth.grants");
-    if (tenantGrantTable) assertGrantKeyKinds(tenantGrantTable, "auth.tenantGrants");
-    if (actorTable) assertGrantKeyKinds(actorTable, "auth.actors");
-    if (policyTable) assertGrantKeyKinds(policyTable, "auth.policies");
+    assertSiteGrantRows(grantTable, "auth.grants");
+    if (tenantGrantTable) {
+      assertGrantKeyKinds(tenantGrantTable, "auth.tenantGrants");
+      assertNoMembershipGrantKeys(tenantGrantTable, "auth.tenantGrants");
+    }
+    if (actorTable) {
+      assertGrantKeyKinds(actorTable, "auth.actors");
+      assertNoMembershipGrantKeys(actorTable, "auth.actors");
+    }
+    if (policyTable) {
+      assertGrantKeyKinds(policyTable, "auth.policies");
+      assertNoMembershipGrantKeys(policyTable, "auth.policies");
+    }
   } catch (error) {
     throw new EdgeStartupError(error instanceof Error ? error.message : String(error));
   }

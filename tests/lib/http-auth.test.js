@@ -60,6 +60,24 @@ describe("parseBearerToken / scopes / identity", () => {
     expect(identityHasScopes(identity, ["mcp_admin"])).toBe(false);
     expect(identity.sites).toBeNull();
     expect(identity.actSub).toBeNull();
+    expect(identity.groups).toEqual([]);
+    expect(identity.roles).toEqual([]);
+    expect(identity.membershipMalformed).toBe(false);
+  });
+
+  it("captures verified groups and roles and fails closed on a malformed groups claim", () => {
+    expect(buildIdentity({
+      groups: ["mcp-access", "/ops"],
+      roles: ["editor"],
+      realm_access: { roles: ["offline_access"] },
+    })).toMatchObject({
+      groups: ["mcp-access", "/ops"],
+      roles: ["editor", "offline_access"],
+      membershipMalformed: false,
+    });
+    expect(buildIdentity({ groups: { name: "mcp-access" } }).membershipMalformed).toBe(true);
+    expect(buildIdentity({ groups: [{}] }).membershipMalformed).toBe(true);
+    expect(buildIdentity({}).groups).toEqual([]);
   });
 
   it("captures JWT act.sub as a delegator hint and ignores a missing act", () => {

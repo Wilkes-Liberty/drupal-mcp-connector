@@ -18,7 +18,13 @@ import {
   validateTokenExchangeConfig,
 } from "./token-exchange.js";
 import { getPkceToken, validatePkceConfig } from "./pkce-login.js";
-import { assertGrantKeyKinds, warnUntypedGrantKeys } from "./grant-row.js";
+import {
+  assertGrantKeyKinds,
+  assertNoMembershipGrantKeys,
+  assertSiteGrantRows,
+  freezeSiteGrantValue,
+  warnUntypedGrantKeys,
+} from "./grant-row.js";
 import { brandIcon, DEFAULT_RESOURCE_NAME, resourceDisplayName } from "./presentation.js";
 
 /** Runtime refusal when browser sign-in shares a site with another auth mode. */
@@ -312,6 +318,8 @@ function validateAuthGrantKeyKinds(auth) {
     const path = `auth.${name}`;
     try {
       assertGrantKeyKinds(table, path);
+      if (name === "grants") assertSiteGrantRows(table, path);
+      else assertNoMembershipGrantKeys(table, path);
     } catch (error) {
       throw new Error(`Config error: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -363,7 +371,8 @@ export function getDefaultSiteName() {
 
 /**
  * Server-resolved inbound site grants keyed by `sub:<value>`,
- * `client:<value>`, or a bare OAuth `sub` / client id.
+ * `client:<value>`, `group:<value>`, `role:<value>`, or a bare OAuth
+ * `sub` / client id.
  * A missing or empty map means "no grant table": JWT principals then use a
  * `sites` claim if present, otherwise no sites (DEV-848). A present map is
  * fail-closed: unknown clients receive no sites. Local operators are unchanged.
@@ -374,9 +383,9 @@ export function getInboundGrants() {
   if (!grants || typeof grants !== "object" || Array.isArray(grants)) return null;
   const entries = Object.entries(grants)
     .filter(([key]) => !key.startsWith("_"))
-    // A row that is not a list denies, so a typo cannot fall back to a
-    // broader client row for the same token.
-    .map(([key, sites]) => [key, Array.isArray(sites) ? sites.map(String) : []]);
+    // A row that is not a list (or { allow, deny, revoked }) denies, so a
+    // typo cannot fall back to a broader client row for the same token.
+    .map(([key, sites]) => [key, freezeSiteGrantValue(sites)]);
   return entries.length ? Object.fromEntries(entries) : null;
 }
 

@@ -51,7 +51,8 @@
  *                     Unset: nothing is recorded and /usage is 404. Set but
  *                     unreadable: fatal.
  *
- * Config: auth.grants (sub:<value> or client:<value> -> [site names]) is
+ * Config: auth.grants (sub:<value>, client:<value>, group:<value>, or
+ * role:<value> -> [site names] or { allow, deny, revoked }) is
  * mandatory; the edge refuses to start without it. Optional
  * auth.tenantGrants (sub:<value> or client:<value> -> [tenant agent ids])
  * makes tenant routing grant-authoritative. Optional auth.actors
@@ -132,7 +133,7 @@ const grants = getInboundGrants();
 if (!grants) {
   fatal(
     "The relay edge refuses to start without a non-empty auth.grants table "
-    + "(sub:<value> or client:<value> -> [site names]).",
+    + "(sub:<value>, client:<value>, group:<value>, or role:<value> -> [site names]).",
   );
 }
 

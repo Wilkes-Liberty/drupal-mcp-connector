@@ -300,6 +300,33 @@ describe("typed grant keys (DEV-1535)", () => {
     expect(loadConfig().auth.grants["client:content-agent"]).toEqual(["dev"]);
     expect(warn.mock.calls.some((call) => String(call[0]).includes("untyped keys"))).toBe(false);
   });
+
+  it("loads group and role site grants including allow/deny objects", async () => {
+    const { loadConfig, warn } = await loadWithAuth({
+      grants: {
+        "group:mcp-access": ["dev"],
+        "role:content-editor": { allow: ["dev"], deny: ["ghost"] },
+      },
+    });
+    const grants = loadConfig().auth.grants;
+    expect(grants["group:mcp-access"]).toEqual(["dev"]);
+    expect(grants["role:content-editor"]).toEqual({ allow: ["dev"], deny: ["ghost"] });
+    expect(warn.mock.calls.some((call) => String(call[0]).includes("untyped keys"))).toBe(false);
+  });
+
+  it("refuses group keys on tenant grant tables", async () => {
+    const { loadConfig } = await loadWithAuth({
+      tenantGrants: { "group:mcp-access": ["tenant-a"] },
+    });
+    expect(() => loadConfig()).toThrow(/Config error: auth\.tenantGrants does not accept group: or role: keys/);
+  });
+
+  it("refuses an unknown object key on a site grant row", async () => {
+    const { loadConfig } = await loadWithAuth({
+      grants: { "group:mcp-access": { uuid: "nope" } },
+    });
+    expect(() => loadConfig()).toThrow(/Config error: auth\.grants "group:mcp-access" is not a site list/);
+  });
 });
 
 describe("MCP_CONFIG_FILE", () => {

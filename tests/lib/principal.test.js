@@ -484,6 +484,37 @@ describe("resolveGrantedSiteNames", () => {
     expect(() => assertPrincipalEntitlement(call)).toThrow(SecurityError);
     expect(() => assertPrincipalEntitlement(call)).toThrow(/Not entitled to invoke drupal_get_node/);
   });
+
+  it("allows a group grant and drops unknown site names", () => {
+    const grants = { "group:mcp-access": ["production", "ghost", "staging"] };
+    expect(resolveGrantedSiteNames(identity({ groups: ["mcp-access"] }), names, grants))
+      .toEqual(["production", "staging"]);
+  });
+
+  it("revokes group-granted sites when the principal leaves the group", () => {
+    const grants = { "group:mcp-access": ["production"] };
+    expect(resolveGrantedSiteNames(identity({ groups: ["mcp-access"] }), names, grants))
+      .toEqual(["production"]);
+    expect(resolveGrantedSiteNames(identity({ groups: [] }), names, grants)).toEqual([]);
+  });
+
+  it("lets a per-sub empty list deny a group allow", () => {
+    const grants = {
+      "group:mcp-access": ["production"],
+      "sub:agent-1": [],
+    };
+    expect(resolveGrantedSiteNames(identity({ groups: ["mcp-access"] }), names, grants))
+      .toEqual([]);
+  });
+
+  it("fails closed when group claims are malformed", () => {
+    const grants = { "group:mcp-access": ["production"], "sub:agent-1": ["staging"] };
+    expect(resolveGrantedSiteNames(
+      identity({ membershipMalformed: true, groups: ["mcp-access"] }),
+      names,
+      grants,
+    )).toEqual([]);
+  });
 });
 
 describe("filterToolsByPrincipal", () => {
