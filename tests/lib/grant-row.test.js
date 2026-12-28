@@ -8,6 +8,7 @@ import {
   assertGrantKeyKinds,
   assertNoMembershipGrantKeys,
   assertSiteGrantRows,
+  freezeSiteGrantValue,
   membershipFromClaims,
   mergeMembershipClaims,
   principalGrantKey,
@@ -322,6 +323,106 @@ describe("resolveSiteGrantNames group and role grants", () => {
     expect(resolveSiteGrantNames({
       "sub:alice": ["production"],
     }, { sub: "alice", groups: { spoof: true } })).toEqual(["production"]);
+  });
+});
+
+describe("resolveSiteGrantNames client deny under a matching sub row (DEV-2441)", () => {
+  const alice = { sub: "alice", clientId: "desktop-app" };
+
+  function freezeTable(table) {
+    return Object.fromEntries(
+      Object.entries(table).map(([key, value]) => [key, freezeSiteGrantValue(value)]),
+    );
+  }
+
+  function expectSites(table, identity, sites) {
+    expect(resolveSiteGrantNames(table, identity)).toEqual(sites);
+    expect(resolveSiteGrantNames(freezeTable(table), identity)).toEqual(sites);
+  }
+
+  it("denies every site when the client row is revoked", () => {
+    expectSites({
+      "sub:alice": ["production", "staging"],
+      "client:desktop-app": { revoked: true },
+    }, alice, []);
+  });
+
+  it("denies every site when the client row is an empty list", () => {
+    expectSites({
+      "sub:alice": ["production", "staging"],
+      "client:desktop-app": [],
+    }, alice, []);
+  });
+
+  it("denies every site when the client row is malformed", () => {
+    const table = {
+      "sub:alice": ["production", "staging"],
+      "client:desktop-app": { uuid: "not-a-grant" },
+    };
+    expect(resolveSiteGrantNames(table, alice)).toEqual([]);
+  });
+
+  it("applies a client site-specific deny against a sub allow list", () => {
+    expectSites({
+      "sub:alice": ["production", "staging"],
+      "client:desktop-app": { deny: ["production"] },
+    }, alice, ["staging"]);
+  });
+
+  it("does not union a client allow into a matching sub allow list", () => {
+    expectSites({
+      "sub:alice": ["staging"],
+      "client:desktop-app": ["production", "staging"],
+    }, alice, ["staging"]);
+  });
+
+  it("lets a sub deny win over a client allow", () => {
+    expectSites({
+      "sub:alice": { deny: ["production"] },
+      "client:desktop-app": ["production"],
+    }, alice, []);
+  });
+
+  it("lets a sub empty list deny a client allow", () => {
+    expectSites({
+      "sub:alice": [],
+      "client:desktop-app": ["production"],
+    }, alice, []);
+  });
+
+  it("still narrows a group allow with a sub deny-only row", () => {
+    expectSites({
+      "group:mcp-access": ["production", "staging"],
+      "sub:alice": { deny: ["production"] },
+      "client:desktop-app": ["development"],
+    }, { ...alice, groups: ["mcp-access"] }, ["staging"]);
+  });
+
+  it("revokes a group allow when the client row is revoked even with a sub deny-only row", () => {
+    expectSites({
+      "group:ops": ["production"],
+      "sub:alice": { deny: ["staging"] },
+      "client:desktop-app": { revoked: true },
+    }, { ...alice, groups: ["ops"] }, []);
+  });
+
+  it("covers the same revoked-client case with bare keys", () => {
+    expectSites({
+      alice: ["production"],
+      "desktop-app": { revoked: true },
+    }, alice, []);
+  });
+
+  it("still entitles nothing when there is no sub row and the client is revoked", () => {
+    expectSites({
+      "client:desktop-app": { revoked: true },
+    }, alice, []);
+  });
+
+  it("keeps the client row when there is no matching sub row", () => {
+    expectSites({
+      "client:desktop-app": ["production"],
+    }, { sub: "carol", clientId: "desktop-app" }, ["production"]);
   });
 });
 

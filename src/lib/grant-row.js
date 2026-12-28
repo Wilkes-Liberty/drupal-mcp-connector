@@ -6,10 +6,11 @@
  * `client:<value>` matches only `identity.clientId`, `group:<value>`
  * matches a verified `groups` claim, and `role:<value>` matches `roles`
  * or `realm_access.roles`. A matching `sub:` row is an explicit override
- * of group/role/client allows. Deny always wins. Bare (untyped) keys keep
- * the older lookup — inbound `sub` first, then the client id — so existing
- * installs do not change behaviour besides a startup warning from the
- * config loaders.
+ * of group/role/client allows. Deny always wins, including a matching
+ * `client:` row consulted for deny/revoke even when a `sub:` row is
+ * selected. Bare (untyped) keys keep the older lookup — inbound `sub`
+ * first, then the client id — so existing installs do not change
+ * behaviour besides a startup warning from the config loaders.
  */
 
 const SUB_PREFIX = "sub:";
@@ -181,9 +182,6 @@ export function principalGrantKey(table, identity) {
   if (!table || typeof table !== "object" || Array.isArray(table)) return null;
   const keys = new Set(liveGrantKeys(table));
   const sub = typeof identity?.sub === "string" && identity.sub ? identity.sub : "";
-  const clientId = typeof identity?.clientId === "string" && identity.clientId
-    ? identity.clientId
-    : "";
 
   if (sub) {
     const typed = `${SUB_PREFIX}${sub}`;
@@ -193,11 +191,29 @@ export function principalGrantKey(table, identity) {
     // that string.
     if (keys.has(sub) && parseGrantKey(sub).kind === "bare") return sub;
   }
-  if (clientId) {
-    const typed = `${CLIENT_PREFIX}${clientId}`;
-    if (keys.has(typed)) return typed;
-    if (keys.has(clientId) && parseGrantKey(clientId).kind === "bare") return clientId;
-  }
+  return matchingClientGrantKey(table, identity);
+}
+
+/**
+ * The matching `client:` (or bare client-id) key, independent of a `sub:`
+ * match. Site grants consult this for deny/revoke even when a user row is
+ * selected. Tenant / actor / policy lookups still use
+ * {@link principalGrantKey} only.
+ *
+ * @param {object|null} table
+ * @param {object|null} identity
+ * @returns {string|null}
+ */
+function matchingClientGrantKey(table, identity) {
+  if (!table || typeof table !== "object" || Array.isArray(table)) return null;
+  const keys = new Set(liveGrantKeys(table));
+  const clientId = typeof identity?.clientId === "string" && identity.clientId
+    ? identity.clientId
+    : "";
+  if (!clientId) return null;
+  const typed = `${CLIENT_PREFIX}${clientId}`;
+  if (keys.has(typed)) return typed;
+  if (keys.has(clientId) && parseGrantKey(clientId).kind === "bare") return clientId;
   return null;
 }
 
@@ -561,8 +577,10 @@ function principalRowIsSubOverride(table, identity, principalKey) {
 /**
  * Site names this principal is entitled to from a grant table. Group and
  * role rows union. A matching `sub:` (or bare-sub) allow list replaces
- * group/role/client allows. Deny lists and empty/revoked rows always
- * win. Malformed membership or row shapes entitle nothing.
+ * group/role/client allows. Deny lists and empty/revoked/malformed rows
+ * always win, including a matching `client:` (or bare-client) row even
+ * when a `sub:` row is selected. Malformed membership or row shapes
+ * entitle nothing.
  *
  * @param {object|null} table
  * @param {object|null} identity
@@ -574,19 +592,23 @@ export function resolveSiteGrantNames(table, identity) {
   if (tableHasMembershipKeys(table) && membership.malformed) return [];
 
   const principalKey = principalGrantKey(table, identity);
+  const clientKey = matchingClientGrantKey(table, identity);
   const membershipKeys = matchingMembershipKeys(table, membership);
   const keys = [...new Set([principalKey, ...membershipKeys].filter(Boolean))];
   if (!keys.length) return [];
 
-  const rows = keys.map((key) => {
+  const rowFor = (key) => {
     const raw = new Map(Object.entries(table)).get(key);
     return { key, raw, parsed: parseSiteGrantRow(raw) };
-  });
-  if (rows.some((row) => row.parsed.malformed)) return [];
-  if (rows.some((row) => row.parsed.denyAll)) return [];
+  };
+  const rows = keys.map(rowFor);
+  const clientRow = clientKey && !keys.includes(clientKey) ? rowFor(clientKey) : null;
+  const denyRows = clientRow ? [...rows, clientRow] : rows;
+  if (denyRows.some((row) => row.parsed.malformed)) return [];
+  if (denyRows.some((row) => row.parsed.denyAll)) return [];
 
   const denied = new Set();
-  for (const row of rows) {
+  for (const row of denyRows) {
     for (const name of row.parsed.deny) denied.add(name);
   }
 
