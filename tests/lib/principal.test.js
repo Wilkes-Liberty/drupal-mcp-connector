@@ -507,6 +507,14 @@ describe("resolveGrantedSiteNames", () => {
       .toEqual([]);
   });
 
+  it("lets a revoked client row deny a matching sub allow (DEV-2441)", () => {
+    const grants = {
+      "sub:agent-1": ["production", "staging"],
+      "client:content-agent": { revoked: true },
+    };
+    expect(resolveGrantedSiteNames(identity(), names, grants)).toEqual([]);
+  });
+
   it("fails closed when group claims are malformed", () => {
     const grants = { "group:mcp-access": ["production"], "sub:agent-1": ["staging"] };
     expect(resolveGrantedSiteNames(
