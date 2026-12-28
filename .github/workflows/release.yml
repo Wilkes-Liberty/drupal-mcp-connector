@@ -75,7 +75,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           # Publish on Node 24 LTS (container image line). Required CI covers
-          # the engines.node floor on Node 20; a non-required CI job also
+          # the engines.node floor on Node 22; a non-required CI job also
           # runs the same quality gate on 24.
           node-version: '24'
           registry-url: 'https://registry.npmjs.org'
@@ -83,8 +83,9 @@ jobs:
 
       # Trusted publishing needs npm >= 11.5.1. Pin to the 11.x line rather than
       # `@latest` so the publishing npm only changes on purpose. The pin was
-      # first added because npm 12+ needs Node >= 22 and this job ran Node 20.
-      # It now runs Node 24, so moving to npm 12 is possible as its own change.
+      # first added because npm 12+ needs Node >= 22 and this job once ran
+      # Node 20. It now runs Node 24, so moving to npm 12 is possible as its
+      # own change.
       - name: Upgrade npm (trusted publishing needs npm >= 11.5.1)
         run: npm install -g npm@11
 

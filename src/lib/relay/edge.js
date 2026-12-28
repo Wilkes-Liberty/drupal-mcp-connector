@@ -1013,6 +1013,9 @@ export async function startEdge({
   const sessions = new Map();
   const catalogNames = catalog.map((site) => site._name);
 
+  // Pass operator cert/key through unchanged. Do not add ecdhCurve or a
+  // ciphers list. Node 22.20+ / 24.5+ default groups include
+  // X25519MLKEM768 (DEV-1543).
   const channelServer = (hasTls ? createTlsServer(tls) : createNetServer())
     .on("connection", handleChannelSocket)
     .on("secureConnection", handleChannelSocket);
@@ -1704,7 +1707,7 @@ export async function startEdge({
     void requestHandler(req, res);
   }
   const northServer = hasTls
-    ? createHttpsServer(tls, northbound)
+    ? createHttpsServer(tls, northbound) // same tls object; no extra group options
     : createHttpServer(northbound);
 
   const channelAddr = await listen(channelServer, agentBindHost, agentPort, "edge-agent-channel");

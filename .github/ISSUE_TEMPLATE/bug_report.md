@@ -14,7 +14,7 @@ Which MCP tool triggered the issue (e.g. `drupal_list_nodes`)
 e.g. Drupal 10.3
 
 **Node.js version**
-e.g. Node 20
+e.g. Node 22.20
 
 **To reproduce**
 Steps to reproduce the behavior.

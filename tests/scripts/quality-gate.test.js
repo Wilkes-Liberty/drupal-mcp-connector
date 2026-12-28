@@ -21,7 +21,7 @@ function runCommands(workflow) {
 /**
  * Split a workflow into job-id → YAML block. Job ids are the two-space
  * mapping keys under `jobs:`; a rename or indent change fails the
- * Node 20 / Node 24 assertions below instead of matching the wrong job.
+ * Node 22 / Node 24 assertions below instead of matching the wrong job.
  */
 function workflowJobs(workflow) {
   const header = workflow.match(/^jobs:\s*$/m);
@@ -78,7 +78,7 @@ describe("advertised quality gate", () => {
 
   it("CI and release execute npm run check, and release does so before publish", () => {
     expect(runCommands(ci)).toContain("npm run check");
-    expect(ci).toMatch(/^\s*name: Lint, Syntax & Unit \(Node 20\)\s*$/m);
+    expect(ci).toMatch(/^\s*name: Lint, Syntax & Unit \(Node 22\)\s*$/m);
     expect(ci).toMatch(/^permissions:\s*$/m);
     expect(ci).toMatch(/^\s*contents: read\s*$/m);
     expect(ci).toMatch(/^\s*actions: read\s*$/m);
@@ -90,23 +90,24 @@ describe("advertised quality gate", () => {
     expect(publishAt).toBeGreaterThan(checkAt);
   });
 
-  it("required CI job runs Node 20, matching engines.node and the check name", () => {
+  it("required CI job runs Node 22, matching engines.node and the check name", () => {
     // Floor advertised to npm; CI must actually install that major.
-    expect(pkg.engines.node).toBe(">=20.0.0");
+    // 22.20+ bundles OpenSSL 3.5 (X25519MLKEM768); Node 20 does not.
+    expect(pkg.engines.node).toBe(">=22.20.0");
 
     const jobs = workflowJobs(ci);
     const required = jobs["lint-and-syntax"];
     expect(required, "missing lint-and-syntax job").toBeTruthy();
-    expect(required).toMatch(/^\s{4}name: Lint, Syntax & Unit \(Node 20\)\s*$/m);
+    expect(required).toMatch(/^\s{4}name: Lint, Syntax & Unit \(Node 22\)\s*$/m);
     // Fail closed: any extra pin in this job (e.g. silently moving to 24)
     // is a mismatch with the required-check name.
-    expect(nodeVersions(required)).toEqual(["20"]);
+    expect(nodeVersions(required)).toEqual(["22"]);
     expect(runCommands(required)).toContain("npm run check");
     // #544: packed production install on the engines floor, not only on 24 LTS.
     expect(runCommands(required)).toContain("bash scripts/pack-install-smoke.sh");
 
     // Same gate on 24 LTS, different display name, so branch protection
-    // that keys on "(Node 20)" does not start requiring 24.
+    // that keys on "(Node 22)" does not start requiring 24.
     const node24 = jobs["lint-and-syntax-node24"];
     expect(node24, "missing lint-and-syntax-node24 job").toBeTruthy();
     expect(node24).toMatch(/^\s{4}name: Lint, Syntax & Unit \(Node 24\)\s*$/m);
@@ -119,9 +120,20 @@ describe("advertised quality gate", () => {
     expect(agents).toContain("lint + audit + syntax-check + test (CI and release quality gate)");
     expect(contributing).toContain("lint + audit + syntax-check + test (CI and release quality gate)");
     expect(contributing).toContain("re-runs `npm run check`");
-    // engines.node, getting-started, and versioning all advertise 20+.
-    expect(contributing).toContain("Node.js 20+");
-    expect(read("docs/getting-started.md")).toContain("Node.js 20+");
-    expect(read("docs/versioning.md")).toMatch(/\*\*Node\.js 20\+\*\*/);
+    // engines.node, getting-started, and versioning all advertise 22.20+.
+    expect(contributing).toContain("Node.js 22.20+");
+    expect(read("docs/getting-started.md")).toContain("Node.js 22.20+");
+    expect(read("docs/versioning.md")).toMatch(/\*\*Node\.js 22\.20\+\*\*/);
+  });
+
+  it("HTTPS/TLS servers do not restrict default ECDH groups", () => {
+    // X25519MLKEM768 is on by default when ecdhCurve is omitted (auto).
+    // An explicit ecdhCurve or ciphers list would drop the hybrid group.
+    for (const rel of ["src/lib/https-startup.js", "src/lib/relay/edge.js"]) {
+      const src = read(rel);
+      expect(src, rel).not.toMatch(/ecdhCurve\s*:/);
+      expect(src, rel).not.toMatch(/DEFAULT_ECDH_CURVE\s*=/);
+      expect(src, rel).not.toMatch(/\bciphers\s*:/);
+    }
   });
 });

@@ -126,7 +126,7 @@ never stores them.
 ## Assurance performed
 
 - `eslint-plugin-security` runs in CI lint.
-- Quality gate in CI on Node 20 (required `Lint, Syntax & Unit (Node 20)`
+- Quality gate in CI on Node 22 (required `Lint, Syntax & Unit (Node 22)`
   check) and Node 24 (non-required), and in release on Node 24 LTS
   (`npm run check`: lint + high-severity audit + syntax-check + test).
   Tool dispatch and security middleware live in `src/lib/dispatch.js`;

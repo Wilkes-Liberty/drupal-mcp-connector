@@ -6,7 +6,7 @@ By participating, you agree to abide by our [Code of Conduct](CODE_OF_CONDUCT.md
 
 ## Getting Started
 
-**Prerequisites:** Node.js 20+ and npm (ships with Node). A local Drupal site is
+**Prerequisites:** Node.js 22.20+ and npm (ships with Node). A local Drupal site is
 only needed to exercise the connector end to end — the unit test suite runs
 without one.
 
@@ -117,7 +117,7 @@ docs: update getting-started for DDEV setup
   enforces this; a trivial PR that genuinely needs no entry can carry the
   `no-changelog` label to bypass it. (Dependabot PRs are exempt automatically.)
 - Update [docs/tools-reference.md](docs/tools-reference.md) if you add or change tools.
-- CI must pass before merge: `npm run check` (required job on Node 20; the
+- CI must pass before merge: `npm run check` (required job on Node 22; the
   same checks also run on Node 24, not required).
 - Any review conversations must be resolved before merging (a branch-protection
   requirement). Maintainer review is welcomed but not required to merge a

@@ -3,11 +3,11 @@
  * check-dependency-engines.js — every production dependency that declares
  * engines.node must cover this package's engines.node.
  *
- * Background (#544): graphql 17.x dropped Node 20 (`^22 || ^24 || >=26`)
- * while this package still advertises `>=20.0.0`. `npm install` on Node 20
- * then warns EBADENGINE. `semver.intersects` is not enough: those ranges
- * overlap at Node 22+, so a Node 20 gap would slip through. `semver.subset`
- * requires the advertised range to sit inside each dependency's range.
+ * Background (#544): graphql 17.x engines are `^22 || ^24 || >=26` while
+ * this package advertises `>=22.20.0`. Those ranges overlap at 22.x / 24.x
+ * / 26+, but `>=22.20.0` also includes odd majors graphql 17 omits, so
+ * `semver.intersects` is not enough. `semver.subset` requires the advertised
+ * range to sit inside each dependency's range.
  *
  * Reads package.json + package-lock.json. Packages without engines.node are
  * skipped (npm does not warn for those). Dev dependencies are skipped.

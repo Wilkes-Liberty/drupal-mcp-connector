@@ -18,10 +18,11 @@ concurrency:
 
 jobs:
   # Display name is the master required status check. Renaming it without
-  # updating branch protection blocks every pull request. node-version must
-  # stay 20 so the name, engines.node (>=20.0.0), and the runner agree.
+  # updating branch protection blocks every pull request. DEV-1543 renamed
+  # this from "(Node 20)" to "(Node 22)"; update the required check to match.
+  # node-version, engines.node (>=22.20.0), and the name must agree.
   lint-and-syntax:
-    name: Lint, Syntax & Unit (Node 20)
+    name: Lint, Syntax & Unit (Node 22)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -29,10 +30,11 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          # engines.node floor (>=20.0.0). Keep this on 20; the required
-          # check name above is what branch protection matches. Node 24 LTS
-          # is the non-required sibling job, plus container/release.
-          node-version: '20'
+          # engines.node floor (>=22.20.0). Official 22.20+ bundles OpenSSL
+          # 3.5, which can negotiate X25519MLKEM768. setup-node resolves '22'
+          # to the newest 22.x. Node 24 LTS is the non-required sibling job,
+          # plus container/release.
+          node-version: '22'
           cache: 'npm'
 
       - name: Install dependencies
@@ -41,9 +43,9 @@ jobs:
       - name: npm run check
         run: npm run check
 
-      # #544: graphql 17.x dropped Node 20. A packed production install on
-      # this job's Node 20 runner must not warn EBADENGINE.
-      - name: Fresh pack install under Node 20
+      # #544: packed production install on the engines floor must not warn
+      # EBADENGINE (graphql 17.x still omits odd majors that >=22.20.0 covers).
+      - name: Fresh pack install under Node 22
         run: bash scripts/pack-install-smoke.sh
 
       - name: Principal-key vectors match mcp_sentinel
@@ -63,7 +65,7 @@ jobs:
   # Same quality-gate steps as lint-and-syntax, on Node 24 LTS (the
   # container image and release publish line). Not a required status check.
   # Do not add this job to branch protection; failures stay visible on the
-  # PR without blocking merge of a green Node 20 required check.
+  # PR without blocking merge of a green Node 22 required check.
   lint-and-syntax-node24:
     name: Lint, Syntax & Unit (Node 24)
     runs-on: ubuntu-latest
@@ -218,7 +220,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           # Node 24 LTS, matching the container image and the non-required
-          # quality-gate job. The required lint-and-syntax job covers Node 20.
+          # quality-gate job. The required lint-and-syntax job covers Node 22.
           node-version: '24'
           cache: 'npm'
 
@@ -240,7 +242,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           # Node 24 LTS, matching the container image and the non-required
-          # quality-gate job. The required lint-and-syntax job covers Node 20.
+          # quality-gate job. The required lint-and-syntax job covers Node 22.
           node-version: '24'
           cache: 'npm'
 

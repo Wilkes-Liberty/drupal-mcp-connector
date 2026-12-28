@@ -245,6 +245,9 @@ function createNodeServer({ onRequest, tls, allowHttp, exit, log }) {
     const cert = readFileSync(tls.certPath);
     // eslint-disable-next-line security/detect-non-literal-fs-filename -- TLS cert/key path comes from operator-controlled config, not user input
     const key = readFileSync(tls.keyPath);
+    // Pass only cert/key. Do not set ecdhCurve, ciphers, or other group
+    // restrictions: Node 22.20+ / 24.5+ default groups include
+    // X25519MLKEM768 (DEV-1543).
     return createHttpsServer({ cert, key }, (req, res) => {
       applyHttpsSecurityHeaders(res);
       invokeOnRequest(onRequest, req, res);
