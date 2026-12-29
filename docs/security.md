@@ -437,7 +437,7 @@ Grant additional permissions only as needed. Never grant `administer nodes`, `by
 The Drush SSH bridge has additional requirements:
 
 - **SSH key auth only** — password-based SSH is not supported
-- **Ed25519 keys recommended** — stronger than RSA: `ssh-keygen -t ed25519`
+- **Ed25519 keys recommended** — stronger than RSA: `ssh-keygen -t ed25519`. An ECDSA P-384 key (`ssh-keygen -t ecdsa -b 384 -f ~/.ssh/id_ecdsa_p384`) may sit beside that identity. Keep `drushSsh.keyPath` on the Ed25519 key until a login with the P-384 key is proven, and do not drop the Ed25519 key in the same change.
 - **Key path validation** — key must be under `$HOME` or `/etc/ssh`
 - **No agent forwarding** — disabled in the SSH client config
 - **Argument escaping** — all args are single-quote escaped before shell execution
