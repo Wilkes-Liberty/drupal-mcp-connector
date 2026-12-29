@@ -16,6 +16,7 @@ import {
   sourceBudgetDenial,
 } from "./data-flow.js";
 import { combineAbortSignals } from "./abort-signals.js";
+import { keepAliveAgentFor } from "./http-agents.js";
 import { getRequestAbortSignal, getRequestSurface } from "./principal.js";
 import { mapPrincipalAbort, throwIfPrincipalAbort } from "./principal-context.js";
 import { assertLiveTokenForGovernedWrite } from "./write-introspect.js";
@@ -36,21 +37,22 @@ export const DRUPAL_FETCH_TIMEOUT_MS = 30_000;
 const drupalFetchAbortByResponse = new WeakMap();
 
 /**
- * node-fetch with the shared abort timeout. The caller signal, the
- * in-flight kill signal, and the 30s timeout are combined; none replaces
- * another.
+ * node-fetch with the shared abort timeout and keep-alive agent. The
+ * caller signal, the in-flight kill signal, and the 30s timeout are
+ * combined; none replaces another. Callers that need a tighter budget
+ * pass their own `signal` (it still remaps a principal kill).
  * @param {string} url Fully-qualified request URL.
  * @param {object} [options] node-fetch options (method, body, headers, signal).
  * @returns {Promise<object>} node-fetch Response.
  * @throws {Error} when the default timeout fires (`AbortError` remapped).
  */
-async function timedDrupalFetch(url, options = {}) {
+export async function timedDrupalFetch(url, options = {}) {
   const timeout = AbortSignal.timeout(DRUPAL_FETCH_TIMEOUT_MS);
   const cancel = getRequestAbortSignal();
   const caller = options.signal;
   const signal = combineAbortSignals(timeout, cancel, caller) ?? timeout;
   try {
-    const res = await fetch(url, { ...options, signal });
+    const res = await fetch(url, { ...options, signal, agent: keepAliveAgentFor(url) });
     drupalFetchAbortByResponse.set(res, signal);
     return res;
   } catch (err) {

@@ -18,6 +18,9 @@
  */
 
 import { authHeadersAsync, clientHeaders } from "./config.js";
+import { timedDrupalFetch } from "./drupal-fetch.js";
+import { getRequestAbortSignal } from "./principal.js";
+import { GENERIC_PRINCIPAL_REFUSAL, mapPrincipalAbort } from "./principal-context.js";
 import { callerCacheScope } from "./token-exchange.js";
 
 /** How long a successful context document is reused. */
@@ -187,8 +190,12 @@ async function loadTextFormatContext(site, key) {
 
 /**
  * GET /drupal-mcp/context as the site's own principal.
+ * Uses {@link timedDrupalFetch} so the hop reuses the keep-alive agent
+ * and a principal kill remaps to the generic deny. The 8s budget stays
+ * a caller-owned abort (a miss), not the shared 30s Drupal timeout.
  * @param {object} site Resolved site config.
  * @returns {Promise<?object>} The JSON document, or null on any miss.
+ * @throws {Error} when the in-flight principal is killed.
  */
 export async function fetchTextFormatContext(site) {
   let headers;
@@ -203,21 +210,23 @@ export async function fetchTextFormatContext(site) {
   }
   let res;
   try {
-    res = await fetch(`${site.baseUrl}/drupal-mcp/context`, {
+    res = await timedDrupalFetch(`${site.baseUrl}/drupal-mcp/context`, {
       method: "GET",
       headers,
       signal: AbortSignal.timeout(CONTEXT_TIMEOUT_MS),
     });
-  } catch {
+  } catch (err) {
+    if (err instanceof Error && err.message === GENERIC_PRINCIPAL_REFUSAL) throw err;
     return null;
   }
   if (!res.ok) return null;
   try {
-    const body = await res.json();
+    const body = await mapPrincipalAbort(getRequestAbortSignal(), () => res.json());
     if (!body || typeof body !== "object" || Array.isArray(body)) return null;
     if (!Object.prototype.hasOwnProperty.call(body, "content_types")) return null;
     return body;
-  } catch {
+  } catch (err) {
+    if (err instanceof Error && err.message === GENERIC_PRINCIPAL_REFUSAL) throw err;
     return null;
   }
 }
