@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
+vi.mock("node-fetch", () => ({ default: vi.fn() }));
 vi.mock("../../src/lib/config.js", async (orig) => {
   const actual = await orig();
   return {
@@ -12,6 +13,7 @@ vi.mock("../../src/lib/config.js", async (orig) => {
   };
 });
 
+import fetch from "node-fetch";
 import {
   clearTextFormatContextCache,
   ensureTextFormatContext,
@@ -19,18 +21,27 @@ import {
   installTextFormatContextFetcher,
   textFormatDefinitionFromContext,
 } from "../../src/lib/text-format-context.js";
+import { keepAliveAgentFor } from "../../src/lib/http-agents.js";
+import {
+  createInFlightRegistry,
+  inFlightKeysFromIdentity,
+  setInFlightRegistry,
+} from "../../src/lib/in-flight.js";
+import { GENERIC_PRINCIPAL_REFUSAL } from "../../src/lib/principal-context.js";
+import { runWithIdentity } from "../../src/lib/principal.js";
 
 const site = { _name: "s", baseUrl: "https://example.test", apiToken: "tok" };
 
 beforeEach(() => {
   clearTextFormatContextCache();
   installTextFormatContextFetcher(async () => null);
+  vi.mocked(fetch).mockReset();
   vi.useRealTimers();
 });
 
 afterEach(() => {
   vi.useRealTimers();
-  vi.unstubAllGlobals();
+  setInFlightRegistry(null);
 });
 
 describe("ensureTextFormatContext", () => {
@@ -99,16 +110,12 @@ describe("ensureTextFormatContext", () => {
 
 describe("fetchTextFormatContext", () => {
   it("returns null when authentication fails and does not request context", async () => {
-    const fetchMock = vi.fn();
-    vi.stubGlobal("fetch", fetchMock);
     await expect(fetchTextFormatContext({ ...site, failAuth: true })).resolves.toBeNull();
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(vi.mocked(fetch)).not.toHaveBeenCalled();
   });
 
   it("returns null when the request throws", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => {
-      throw new Error("ECONNREFUSED");
-    }));
+    vi.mocked(fetch).mockRejectedValue(new Error("ECONNREFUSED"));
     await expect(fetchTextFormatContext(site)).resolves.toBeNull();
   });
 
@@ -124,7 +131,87 @@ describe("fetchTextFormatContext", () => {
       },
     }],
   ])("returns null for %s", async (_label, response) => {
-    vi.stubGlobal("fetch", vi.fn(async () => response));
+    vi.mocked(fetch).mockResolvedValue(response);
     await expect(fetchTextFormatContext(site)).resolves.toBeNull();
+  });
+
+  it("passes the shared keep-alive agent and keeps the 8s caller timeout", async () => {
+    const document = { content_types: {} };
+    vi.mocked(fetch).mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => document,
+    });
+    const spy = vi.spyOn(AbortSignal, "timeout");
+    try {
+      await expect(fetchTextFormatContext(site)).resolves.toEqual(document);
+      expect(vi.mocked(fetch)).toHaveBeenCalledTimes(1);
+      const [url, opts] = vi.mocked(fetch).mock.calls[0];
+      expect(url).toBe("https://example.test/drupal-mcp/context");
+      expect(opts.agent).toBe(keepAliveAgentFor(url));
+      expect(opts.method).toBe("GET");
+      expect(spy).toHaveBeenCalledWith(8000);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("returns null when the 8s budget aborts, not the 30s Drupal timeout error", async () => {
+    vi.mocked(fetch).mockImplementation((_url, opts) => new Promise((_, reject) => {
+      const abort = () => {
+        const err = new Error("The operation was aborted");
+        err.name = "AbortError";
+        reject(err);
+      };
+      if (opts?.signal?.aborted) {
+        abort();
+        return;
+      }
+      opts?.signal?.addEventListener("abort", abort, { once: true });
+    }));
+    const originalTimeout = AbortSignal.timeout.bind(AbortSignal);
+    const spy = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => (
+      originalTimeout(ms === 8000 ? 20 : 60_000)
+    ));
+    try {
+      await expect(fetchTextFormatContext(site)).resolves.toBeNull();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("maps a kill abort to the generic deny instead of a miss", async () => {
+    vi.mocked(fetch).mockImplementation((_url, opts) => new Promise((_, reject) => {
+      const abort = () => {
+        const err = new Error("The operation was aborted");
+        err.name = "AbortError";
+        reject(err);
+      };
+      if (opts?.signal?.aborted) {
+        abort();
+        return;
+      }
+      opts?.signal?.addEventListener("abort", abort, { once: true });
+    }));
+    const registry = createInFlightRegistry({ maxEntries: 8 });
+    setInFlightRegistry(registry);
+    const identity = {
+      iss: "https://idp.example/realms/agents",
+      sub: "human-1",
+      azp: "agent-client",
+      tenant: "tenant-a",
+      scopes: ["mcp_write"],
+    };
+    const keys = inFlightKeysFromIdentity(identity);
+    const flight = registry.begin(keys);
+    const pending = runWithIdentity(identity, () => fetchTextFormatContext(site), {
+      surface: "network",
+      bearer: "tok-live",
+      introspect: async () => ({ active: true }),
+      abortSignal: flight.signal,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(registry.cancel(keys)).toBe(1);
+    await expect(pending).rejects.toThrow(GENERIC_PRINCIPAL_REFUSAL);
   });
 });

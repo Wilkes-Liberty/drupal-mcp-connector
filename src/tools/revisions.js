@@ -2,7 +2,7 @@
  * Tool group: Entity revisions.
  *
  * Read and revert entity revisions via JSON:API's `?resourceVersion=` mechanism
- * (Drupal 9.3+). JSON:API does NOT expose a full enumerable revision history per
+ * (Drupal 10/11). JSON:API does NOT expose a full enumerable revision history per
  * entity — it only addresses individual versions by id (`id:<vid>`) or by the
  * relative aliases `rel:latest-version` and `rel:working-copy`. So:
  *

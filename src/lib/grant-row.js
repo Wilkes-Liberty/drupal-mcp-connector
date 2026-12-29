@@ -21,21 +21,40 @@ const ROLE_PREFIX = "role:";
 const GRANT_ROW_OBJECT_KEYS = Object.freeze(["allow", "deny", "revoked"]);
 
 /**
- * Keys that may grant: present, non-empty, and not a comment (`_…`).
+ * Keys that may grant: present, non-empty after trim, and not a comment (`_…`).
+ * Trim is only for classification so `" _comment"` is dropped the same way as
+ * `_comment`; returned keys stay the original object keys.
  *
  * @param {object|null} table
  * @returns {string[]}
  */
-function liveGrantKeys(table) {
+export function liveGrantKeys(table) {
   if (!table || typeof table !== "object" || Array.isArray(table)) return [];
-  return Object.keys(table).filter((key) => key && !key.startsWith("_"));
+  return Object.keys(table).filter((key) => {
+    const id = key.trim();
+    return id && !id.startsWith("_");
+  });
+}
+
+/**
+ * Trim, drop empty and comment (`_…`) entries, and dedupe a grant id list.
+ * A non-array is `[]` (a denial), matching every caller of this shape.
+ *
+ * @param {unknown} values
+ * @returns {string[]}
+ */
+export function normalizeGrantIdList(values) {
+  if (!Array.isArray(values)) return [];
+  return [...new Set(
+    values.map((value) => String(value).trim()).filter((value) => value && !value.startsWith("_")),
+  )];
 }
 
 /**
  * @param {string} key
  * @returns {{kind: "sub"|"client"|"group"|"role"|"bare", value: string}}
  */
-export function parseGrantKey(key) {
+function parseGrantKey(key) {
   if (key.startsWith(SUB_PREFIX)) {
     return { kind: "sub", value: key.slice(SUB_PREFIX.length) };
   }
@@ -69,7 +88,7 @@ export function untypedGrantKeys(table) {
  * @param {object|null} table
  * @returns {boolean}
  */
-export function tableHasMembershipKeys(table) {
+function tableHasMembershipKeys(table) {
   return liveGrantKeys(table).some((key) => {
     const kind = parseGrantKey(key).kind;
     return kind === "group" || kind === "role";
@@ -344,7 +363,7 @@ export function mergeMembershipClaims(primary, fallback) {
  * @param {object|null|undefined} identity
  * @returns {{groups: string[], roles: string[], malformed: boolean}}
  */
-export function membershipFromIdentity(identity) {
+function membershipFromIdentity(identity) {
   if (!identity || typeof identity !== "object") {
     return { groups: [], roles: [], malformed: false };
   }
@@ -440,7 +459,7 @@ function parseNameList(value, { required }) {
  * @param {unknown} value
  * @returns {{allow: string[], deny: string[], denyAll: boolean, malformed: boolean, allowOverride: boolean}}
  */
-export function parseSiteGrantRow(value) {
+function parseSiteGrantRow(value) {
   if (Array.isArray(value)) {
     const listed = parseNameList(value, { required: true });
     if (listed.malformed) {

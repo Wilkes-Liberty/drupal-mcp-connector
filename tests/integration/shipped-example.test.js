@@ -165,4 +165,23 @@ describe("config/config.example.json — the shipped secure default", () => {
       expect(comment).toContain("rawSql");
     });
   });
+
+  it("keeps the Ed25519 drush identity and documents a parallel P-384 key beside it", () => {
+    const raw = JSON.parse(readRepoFile("config/config.example.json"));
+    const ssh = raw.sites.development.drushSsh;
+    expect(ssh.keyPath).toBe("~/.ssh/id_ed25519");
+    expect(ssh._parallelKeyPath).toBe("~/.ssh/id_ecdsa_p384");
+    expect(ssh._comment).toMatch(/ssh-keygen -t ecdsa -b 384/);
+    expect(ssh._comment).toMatch(/until a login with the P-384 key is proven/);
+    expect(ssh._comment).toMatch(/Do not drop the Ed25519 key/);
+    const example = loadExample();
+    expect(example.sites.development.drushSsh.keyPath).toBe("~/.ssh/id_ed25519");
+    expect(example.sites.development.drushSsh._parallelKeyPath).toBeUndefined();
+    const text = readRepoFile("config/config.example.json");
+    expect(text).toMatch(/~\/\.ssh\/id_ed25519/);
+    expect(ssh).not.toHaveProperty("KexAlgorithms");
+    expect(text).not.toMatch(/"KexAlgorithms"/);
+    expect(text).not.toMatch(/ssh-ed25519 AAAA/);
+    expect(text).not.toMatch(/platform_backup_nas_host_key/);
+  });
 });

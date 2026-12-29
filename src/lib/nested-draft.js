@@ -19,6 +19,7 @@
 import {
   readNodeDraftInventory, readTranslationInventory, isMissingTranslationEndpoint,
   createTranslationDraft, isMissingDraftEndpoint, mcpDraftPatch, assertMcpDraftPreflight,
+  assertWorkingDefaultLanguageDraft,
 } from "./sentinel-draft.js";
 import { entityRevisionId } from "./write-revision.js";
 import { embedParagraphRef, paragraphRevisionId } from "./err-relationships.js";
@@ -122,7 +123,12 @@ export async function draftNestedComponents(backend, input, { dryRun = false, as
       "No write was attempted, and no paragraph was created."
     );
   }
-  if (working) assertWorkingLanguageDraft(inventory, defaultLang);
+  if (working) {
+    assertWorkingDefaultLanguageDraft(inventory, defaultLang, () => new Error(
+      `The default language (${defaultLang}) is still published on the working copy, so it cannot be continued. ` +
+      "No write was attempted."
+    ));
+  }
 
   const publishedHost = await readHost(backend, spec, "");
   const publishedVid = entityRevisionId(publishedHost);
@@ -958,21 +964,6 @@ function finished(spec, live, workingVid, draftParent, prepared, opened) {
     prepared,
     _revisions: { live, working: workingVid },
   };
-}
-
-/**
- * @param {object} inventory
- * @param {string} defaultLang
- */
-function assertWorkingLanguageDraft(inventory, defaultLang) {
-  const row = (inventory.working.translations ?? []).find((item) => item?.langcode === defaultLang);
-  const state = typeof row?.moderation_state === "string" ? row.moderation_state : "";
-  if (!row || row.status === true || state === "published") {
-    throw new Error(
-      `The default language (${defaultLang}) is still published on the working copy, so it cannot be continued. ` +
-      "No write was attempted."
-    );
-  }
 }
 
 /**

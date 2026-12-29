@@ -23,6 +23,8 @@ import {
   assertNoMembershipGrantKeys,
   assertSiteGrantRows,
   freezeSiteGrantValue,
+  liveGrantKeys,
+  normalizeGrantIdList,
   warnUntypedGrantKeys,
 } from "./grant-row.js";
 import { brandIcon, DEFAULT_RESOURCE_NAME, resourceDisplayName } from "./presentation.js";
@@ -381,11 +383,11 @@ export function getDefaultSiteName() {
 export function getInboundGrants() {
   const grants = loadConfig().auth?.grants;
   if (!grants || typeof grants !== "object" || Array.isArray(grants)) return null;
-  const entries = Object.entries(grants)
-    .filter(([key]) => !key.startsWith("_"))
+  const table = new Map(Object.entries(grants));
+  const entries = liveGrantKeys(grants)
     // A row that is not a list (or { allow, deny, revoked }) denies, so a
     // typo cannot fall back to a broader client row for the same token.
-    .map(([key, sites]) => [key, freezeSiteGrantValue(sites)]);
+    .map((key) => [key, freezeSiteGrantValue(table.get(key))]);
   return entries.length ? Object.fromEntries(entries) : null;
 }
 
@@ -399,16 +401,9 @@ export function getInboundGrants() {
 export function getInboundTenantGrants() {
   const grants = loadConfig().auth?.tenantGrants;
   if (!grants || typeof grants !== "object" || Array.isArray(grants)) return null;
-  const entries = Object.entries(grants)
-    .filter(([key]) => !key.startsWith("_"))
-    .map(([key, tenants]) => [
-      key,
-      Array.isArray(tenants)
-        ? [...new Set(
-          tenants.map((id) => String(id).trim()).filter((id) => id && !id.startsWith("_")),
-        )]
-        : [],
-    ]);
+  const table = new Map(Object.entries(grants));
+  const entries = liveGrantKeys(grants)
+    .map((key) => [key, normalizeGrantIdList(table.get(key))]);
   return entries.length ? Object.fromEntries(entries) : null;
 }
 

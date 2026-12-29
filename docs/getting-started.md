@@ -357,6 +357,8 @@ Requires SSH key access to the server (key auth only — no passwords). Add to y
 }
 ```
 
+`keyPath` is the identity the connector uses. An ECDSA P-384 key may sit beside that Ed25519 key (`ssh-keygen -t ecdsa -b 384 -f ~/.ssh/id_ecdsa_p384`). Authorize the P-384 public half beside the Ed25519 line, and leave `keyPath` on `~/.ssh/id_ed25519` until a login with the P-384 key is proven. Do not drop the Ed25519 key in the same change.
+
 Then tools like `drupal_drush_cache_rebuild`, `drupal_drush_cron`, and `drupal_drush_config_status` become available. See the Drush Bridge Security section of [security.md](security.md#drush-bridge-security).
 
 Add an optional `"allowedCommands"` array to pin the bridge to specific subcommands on
