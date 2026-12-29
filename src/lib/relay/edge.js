@@ -779,6 +779,17 @@ export async function startEdge({
       + "on this network surface.",
     );
   }
+  // Validate the raw table before freeze. normalizeGrants used to drop a
+  // non-boolean revoked, a non-list deny, or an unknown key, after which
+  // assertSiteGrantRows saw an empty row that denied nothing.
+  try {
+    if (grants && typeof grants === "object" && !Array.isArray(grants)) {
+      assertGrantKeyKinds(grants, "auth.grants");
+      assertSiteGrantRows(grants, "auth.grants");
+    }
+  } catch (error) {
+    throw new EdgeStartupError(error instanceof Error ? error.message : String(error));
+  }
   const grantTable = normalizeGrants(grants, { siteRows: true });
   if (!grantTable) {
     throw new EdgeStartupError(

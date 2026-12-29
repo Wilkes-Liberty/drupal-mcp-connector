@@ -447,3 +447,79 @@ describe("assertSiteGrantRows / assertNoMembershipGrantKeys", () => {
   });
 });
 
+describe("non-boolean revoked site-grant rows (DEV-2348)", () => {
+  const alice = { sub: "alice", clientId: "desktop-app", groups: ["mcp-access"] };
+
+  function freezeTable(table) {
+    return Object.fromEntries(
+      Object.entries(table).map(([key, value]) => [key, freezeSiteGrantValue(value)]),
+    );
+  }
+
+  it("refuses revoked \"true\", 1, and \"yes\" at assertSiteGrantRows", () => {
+    for (const revoked of ["true", 1, "yes"]) {
+      expect(() => assertSiteGrantRows({
+        "sub:alice": { revoked },
+      }, "auth.grants")).toThrow(/auth\.grants "sub:alice" revoked must be a boolean/);
+    }
+  });
+
+  it("denies every site when revoked is the boolean true, including over a group allow", () => {
+    expect(resolveSiteGrantNames({
+      "group:mcp-access": ["production"],
+      "sub:alice": { revoked: true },
+    }, alice)).toEqual([]);
+  });
+
+  it("treats revoked: false as not revoked and still accepts the row", () => {
+    expect(() => assertSiteGrantRows({
+      "sub:alice": { revoked: false, allow: ["staging"] },
+    }, "auth.grants")).not.toThrow();
+    expect(resolveSiteGrantNames({
+      "group:mcp-access": ["production"],
+      "sub:alice": { revoked: false },
+    }, alice)).toEqual(["production"]);
+  });
+
+  it("entitles nothing when a sub: row has a non-boolean revoked and a group allows sites", () => {
+    const table = {
+      "group:mcp-access": ["production", "staging"],
+      "sub:alice": { revoked: "true" },
+    };
+    expect(resolveSiteGrantNames(table, alice)).toEqual([]);
+    expect(resolveSiteGrantNames(freezeTable(table), alice)).toEqual([]);
+  });
+
+  it("entitles nothing when a client: row has a non-boolean revoked and a group allows sites", () => {
+    const table = {
+      "group:ops": ["development"],
+      "client:desktop-app": { revoked: 1 },
+    };
+    const identity = { clientId: "desktop-app", groups: ["ops"] };
+    expect(resolveSiteGrantNames(table, identity)).toEqual([]);
+    expect(resolveSiteGrantNames(freezeTable(table), identity)).toEqual([]);
+  });
+
+  it("keeps a non-boolean revoked after freeze so later validation still refuses it", () => {
+    const frozen = freezeSiteGrantValue({ revoked: "true" });
+    expect(frozen).toEqual({ revoked: "true" });
+    expect(() => assertSiteGrantRows({
+      "sub:alice": frozen,
+    }, "auth.grants")).toThrow(/revoked must be a boolean/);
+  });
+
+  it("keeps a non-list deny after freeze so later validation still refuses it", () => {
+    const frozen = freezeSiteGrantValue({
+      allow: ["production", "staging"],
+      deny: "production",
+    });
+    expect(frozen.deny).toBe("production");
+    expect(resolveSiteGrantNames({
+      "sub:alice": frozen,
+    }, { sub: "alice" })).toEqual([]);
+    expect(() => assertSiteGrantRows({
+      "sub:alice": frozen,
+    }, "auth.grants")).toThrow(/is not a site list/);
+  });
+});
+

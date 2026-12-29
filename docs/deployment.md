@@ -153,8 +153,10 @@ and `MCP_ALLOW_UNAUTHENTICATED` are not read. Startup refuses without all of:
   host including loopback;
 - a non-empty `auth.grants` table (`sub:<value>`, `client:<value>`,
   `group:<value>`, or `role:<value>` → site names, or `{ allow, deny,
-  revoked }`). A matching `sub:` allow list overrides group/role/client
-  allows; deny always wins. `group:` matches the verified `groups` claim;
+  revoked }`). `revoked` must be the boolean `true` (or `false`, which
+  is not a revocation); any other value refuses startup. A matching
+  `sub:` allow list overrides group/role/client allows; deny always
+  wins. `group:` matches the verified `groups` claim;
   `role:` matches `roles` or `realm_access.roles`. Bare keys keep the
   older lookup and log a startup warning. Mixing a typed key with a bare
   key of the same value refuses startup. A JWT principal with no grant
