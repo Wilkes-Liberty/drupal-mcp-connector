@@ -64,10 +64,21 @@ That pin does not limit northbound clients to the same revision.
 
 ## Runtime support
 
-- **Node.js 20+** (`engines.node`). The required CI quality gate runs Node 20
-  (the engines floor). A non-required CI job runs the same checks on Node 24
-  LTS. The container image and release publish on Node 24. Node 20 is
-  end-of-life, so run 22.x, 24.x or 26.x in production.
+- **Node.js 22.20+** (`engines.node >=22.20.0`). Official Node 22.20+ and
+  24.5+ bundle OpenSSL 3.5, so the default TLS groups include the hybrid
+  post-quantum key exchange `X25519MLKEM768`. Node 20 (OpenSSL 3.0) is not
+  supported. The required CI quality gate runs Node 22 (the engines floor).
+  A non-required CI job runs the same checks on Node 24 LTS. The container
+  image (`node:24-alpine`) and release publish on Node 24.
+
+| Surface | Floor | OpenSSL / TLS groups |
+|---|---|---|
+| `engines.node` | `>=22.20.0` | OpenSSL 3.5+ on official 22.20+ / 24.5+ builds |
+| Required CI | Node 22 | `Lint, Syntax & Unit (Node 22)` |
+| Non-required CI | Node 24 LTS | Same `npm run check` quality gate |
+| Container image | `node:24-alpine` | Tracks newest 24.x (OpenSSL 3.5+) |
+| Release publish | Node 24 LTS | npm trusted publishing + GHCR image |
+
 - **Drupal 10 / 11** for the Drupal side.
 
 ## Before you upgrade

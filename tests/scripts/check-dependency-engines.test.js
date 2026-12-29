@@ -17,10 +17,10 @@ function read(rel) {
 
 const GRAPHQL_17 = "^22.0.0 || ^24.0.0 || >=26.0.0";
 const GRAPHQL_16 = "^12.22.0 || ^14.16.0 || ^16.0.0 || >=17.0.0";
-const OURS = ">=20.0.0";
+const OURS = ">=22.20.0";
 
 describe("productionEngineMismatches", () => {
-  it("reports graphql 17 engines that drop Node 20", () => {
+  it("reports graphql 17 engines that omit odd majors in >=22.20.0", () => {
     const lock = {
       packages: {
         "": { engines: { node: OURS } },
@@ -32,7 +32,7 @@ describe("productionEngineMismatches", () => {
     ]);
   });
 
-  it("accepts graphql 16 engines that include Node 20", () => {
+  it("accepts graphql 16 engines that cover the advertised floor", () => {
     const lock = {
       packages: {
         "node_modules/graphql": { version: "16.15.0", engines: { node: GRAPHQL_16 } },
@@ -55,8 +55,9 @@ describe("productionEngineMismatches", () => {
     expect(productionEngineMismatches(OURS, lock)).toEqual([]);
   });
 
-  it("does not treat overlap at Node 22 as covering the advertised floor", () => {
-    // Intersects would hide #544: graphql 17 and >=20.0.0 both include 22+.
+  it("does not treat overlap at Node 22/24 as covering the advertised floor", () => {
+    // Intersects would hide #544: graphql 17 and >=22.20.0 both include 22.x
+    // and 24.x, but graphql 17 omits odd majors that >=22.20.0 covers.
     expect(semver.intersects(OURS, GRAPHQL_17)).toBe(true);
     expect(semver.subset(OURS, GRAPHQL_17)).toBe(false);
     expect(semver.subset(OURS, GRAPHQL_16)).toBe(true);

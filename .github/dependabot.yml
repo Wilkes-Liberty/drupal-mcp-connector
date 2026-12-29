@@ -8,9 +8,9 @@ updates:
       dev-dependencies:
         dependency-type: development
     ignore:
-      # graphql 17+ dropped Node 20 (`^22 || ^24 || >=26`). This package still
-      # advertises engines.node >=20.0.0, so a 17.x bump reintroduces EBADENGINE
-      # on the supported floor (#544). Revisit when the Node floor moves to 22+.
+      # graphql 17+ engines are `^22 || ^24 || >=26`. This package advertises
+      # engines.node >=22.20.0, which still includes odd majors (23, 25) that
+      # graphql 17 omits, so a 17.x bump fails check-dependency-engines (#544).
       - dependency-name: graphql
         versions: [">=17.0.0"]
   - package-ecosystem: github-actions

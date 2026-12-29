@@ -51,7 +51,7 @@
     "Wilkes & Liberty, LLC <opensource@wilkesliberty.com> (https://wilkesliberty.com)"
   ],
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=22.20.0"
   },
   "scripts": {
     "start": "node src/index.js",
