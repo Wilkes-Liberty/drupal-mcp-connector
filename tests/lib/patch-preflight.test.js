@@ -1005,6 +1005,43 @@ describe("revision identity (#420)", () => {
     expect(backend.updateEntity).not.toHaveBeenCalled();
   });
 
+  it("fails closed when the working language is not an unpublished draft", async () => {
+    const working = {
+      ...published,
+      status: false,
+      fields: { ...published.fields, moderation_state: "draft", drupal_internal__revision_id: 21 },
+    };
+    const backend = backendStub({
+      getEntity: vi.fn(async ({ resourceVersion }) => (
+        resourceVersion === "rel:working-copy" ? working : published
+      )),
+      rawQuery: vi.fn(async ({ path }) => {
+        if (String(path).endsWith("/mcp-translations")) {
+          return {
+            meta: {
+              defaultLangcode: "en",
+              live: { vid: "20" },
+              working: {
+                vid: "21",
+                translations: [{ langcode: "en", status: true, moderation_state: "published" }],
+              },
+              operations: ["open_draft"],
+            },
+          };
+        }
+        throw new Error(`unexpected ${path}`);
+      }),
+    });
+    const err = await resolveWorkingCopyPatchTarget(backend, {
+      entityType: "paragraphs_library_item", bundle: "paragraphs_library_item", id: "lib-1",
+      existing: published,
+    }).catch((error) => error);
+    expect(err).toBeInstanceOf(RevisionIdentityError);
+    expect(err.message).toMatch(/working language is not an unpublished draft/);
+    expect(backend.updateEntity).not.toHaveBeenCalled();
+    expect(backend.rawQuery.mock.calls.filter(([call]) => String(call.path).includes("mcp-draft"))).toHaveLength(0);
+  });
+
   it("preflights an advertised library continuation through /mcp-draft", async () => {
     const working = {
       ...published,

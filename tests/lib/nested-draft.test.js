@@ -373,6 +373,24 @@ describe("draftNestedComponents", () => {
     await expect(draftNestedComponents(b, input)).rejects.toThrow(/outcome is uncertain/);
   });
 
+  it("refuses when the default language is still published on the working copy", async () => {
+    const b = backend({
+      nodeInventory: nodeInventory({
+        working: {
+          vid: "11",
+          translations: [
+            { langcode: "en", status: true, moderation_state: "published", default: true },
+            { langcode: "es", status: false, moderation_state: "draft" },
+          ],
+        },
+      }),
+    });
+    await expect(draftNestedComponents(b, input)).rejects.toThrow(/published on the working copy/);
+    expect(b.createEntity).not.toHaveBeenCalled();
+    expect(b.getEntity).not.toHaveBeenCalled();
+    expect(callsEnding(b, "/mcp-draft")).toHaveLength(0);
+  });
+
   it("refuses a second edit once the forward draft no longer pins the published component", async () => {
     const b = backend({
       nodeInventory: nodeInventory({
