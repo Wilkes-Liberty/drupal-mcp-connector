@@ -9,8 +9,10 @@ import {
   assertNoMembershipGrantKeys,
   assertSiteGrantRows,
   freezeSiteGrantValue,
+  liveGrantKeys,
   membershipFromClaims,
   mergeMembershipClaims,
+  normalizeGrantIdList,
   principalGrantKey,
   principalGrantRow,
   resolveSiteGrantNames,
@@ -444,6 +446,25 @@ describe("assertSiteGrantRows / assertNoMembershipGrantKeys", () => {
     expect(() => assertNoMembershipGrantKeys({
       "group:mcp-access": ["tenant-a"],
     }, "auth.tenantGrants")).toThrow(/auth\.tenantGrants does not accept group: or role: keys/);
+  });
+});
+
+describe("normalizeGrantIdList and liveGrantKeys", () => {
+  it("trims, drops comments, and dedupes grant ids", () => {
+    expect(normalizeGrantIdList([" tenant-a ", "", "  ", "_comment", "tenant-a"]))
+      .toEqual(["tenant-a"]);
+    expect(normalizeGrantIdList(null)).toEqual([]);
+    expect(normalizeGrantIdList("tenant-a")).toEqual([]);
+  });
+
+  it("drops comment keys including whitespace-prefixed ones", () => {
+    expect(liveGrantKeys({
+      _comment: "x",
+      " _also": "y",
+      alice: ["sites"],
+    })).toEqual(["alice"]);
+    expect(liveGrantKeys(null)).toEqual([]);
+    expect(liveGrantKeys(["not-a-table"])).toEqual([]);
   });
 });
 

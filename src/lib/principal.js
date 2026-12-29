@@ -20,7 +20,7 @@ import { grantedScopesSatisfy } from "./scope-satisfaction.js";
 import { resolveSecurityConfig, SecurityError } from "./security.js";
 import { networkToolScopeDenial, requiredScopesForTool } from "./tool-scopes.js";
 import { lookupWorkflow } from "./workflow-index.js";
-import { principalGrantRow, resolveSiteGrantNames } from "./grant-row.js";
+import { liveGrantKeys, normalizeGrantIdList, principalGrantRow, resolveSiteGrantNames } from "./grant-row.js";
 import { identityStore } from "./request-context.js";
 
 /**
@@ -45,13 +45,6 @@ export function isLocalOperator(identity) {
 const TARGET_HINT_KEYS = Object.freeze(["site", "environment", "tenant", "target"]);
 
 const ACTOR_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-function tableHasKeys(table) {
-  return Object.keys(table).some((key) => {
-    const id = key.trim();
-    return id && !id.startsWith("_");
-  });
-}
 
 /** Always discoverable; they are how an operator sees a denial. */
 export const DIAGNOSTIC_TOOLS = new Set([
@@ -250,13 +243,6 @@ export function principalHasScope(identity, scope) {
   return grantedScopesSatisfy(identity?.scopes ?? [], scope);
 }
 
-function grantNameList(values) {
-  if (!Array.isArray(values)) return [];
-  return [...new Set(
-    values.map((value) => String(value).trim()).filter((value) => value && !value.startsWith("_")),
-  )];
-}
-
 /**
  * Normalize `auth.actors` (principal key → Drupal user UUID).
  * Keys are `sub:<value>`, `client:<value>`, or a bare inbound `sub` /
@@ -280,7 +266,7 @@ function normalizeActors(actors) {
     } else if (value && typeof value === "object" && !Array.isArray(value)) {
       uuid = typeof value.uuid === "string" ? value.uuid.trim() : "";
       revoked = value.revoked === true;
-      delegators = grantNameList(value.delegators);
+      delegators = normalizeGrantIdList(value.delegators);
     } else {
       continue;
     }
@@ -304,7 +290,7 @@ export function resolveActor({ identity = null, actors = null } = {}) {
   if (!actors || typeof actors !== "object" || Array.isArray(actors)) {
     return { actor: null, delegator: null, required: false, reason: null };
   }
-  const hasKeys = tableHasKeys(actors);
+  const hasKeys = liveGrantKeys(actors).length > 0;
   const table = normalizeActors(actors);
   if (!table) {
     return {
@@ -371,7 +357,7 @@ export function resolvePolicy({ identity = null, policies = null } = {}) {
   if (!policies || typeof policies !== "object" || Array.isArray(policies)) {
     return { policy: null, required: false, reason: null };
   }
-  const hasKeys = tableHasKeys(policies);
+  const hasKeys = liveGrantKeys(policies).length > 0;
   const table = normalizePolicies(policies);
   if (!table) {
     return {
