@@ -364,7 +364,7 @@ async function revisionHotspots({ site: siteName, type, limit = 20 }) {
   }));
   return {
     contentType,
-    note: "Revision counts require Drupal 9.3+ with JSON:API revisions.",
+    note: "Revision counts require Drupal 10/11 with JSON:API revisions.",
     nodes: nodes.sort((a, b) => (b.revisionCount ?? 0) - (a.revisionCount ?? 0)),
   };
 }
@@ -658,7 +658,7 @@ export const definitions = [
   },
   {
     name: "drupal_report_revision_hotspots",
-    description: "Find nodes with the most revision activity — useful for spotting churn or content that needs editorial process review. Requires Drupal 9.3+ JSON:API revisions.",
+    description: "Find nodes with the most revision activity — useful for spotting churn or content that needs editorial process review. Requires Drupal 10/11 JSON:API revisions.",
     inputSchema: {
       type: "object", required: ["type"],
       properties: {

@@ -1,11 +1,11 @@
 ---
-description: "Find nodes with the most revision activity — useful for spotting churn or content that needs editorial process review. Requires Drupal 9.3+ JSON:API revisions."
+description: "Find nodes with the most revision activity — useful for spotting churn or content that needs editorial process review. Requires Drupal 10/11 JSON:API revisions."
 argument-hint: "<type> [site] [limit]"
 ---
 
 Call the MCP tool `drupal_report_revision_hotspots`.
 
-Find nodes with the most revision activity — useful for spotting churn or content that needs editorial process review. Requires Drupal 9.3+ JSON:API revisions.
+Find nodes with the most revision activity — useful for spotting churn or content that needs editorial process review. Requires Drupal 10/11 JSON:API revisions.
 
 Parse the arguments supplied with this command into this tool's parameters:
 
