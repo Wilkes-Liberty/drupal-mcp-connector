@@ -101,6 +101,8 @@ import {
   assertNoMembershipGrantKeys,
   assertSiteGrantRows,
   freezeSiteGrantValue,
+  liveGrantKeys,
+  normalizeGrantIdList,
   principalGrantKey,
   principalGrantRow,
 } from "../grant-row.js";
@@ -331,7 +333,7 @@ export function resolveTenantRoute({
   sessions = [],
 } = {}) {
   if (tenantGrants) {
-    const grantedTenants = grantIds(principalGrantRow(tenantGrants, identity));
+    const grantedTenants = normalizeGrantIdList(principalGrantRow(tenantGrants, identity));
     if (!grantedTenants.length) {
       return {
         session: null, tenant: null, target: targetName, source: "grant", reason: "not_entitled",
@@ -602,13 +604,6 @@ function isLoopback(host) {
   return host === "127.0.0.1" || host === "::1" || host === "localhost";
 }
 
-function grantIds(values) {
-  if (!Array.isArray(values)) return [];
-  return [...new Set(
-    values.map((value) => String(value).trim()).filter((value) => value && !value.startsWith("_")),
-  )];
-}
-
 /**
  * Normalize a site or tenant grant table. Comment keys are dropped; a row
  * that is not a list becomes an empty grant (a denial). Site tables may
@@ -620,15 +615,15 @@ function grantIds(values) {
  */
 export function normalizeGrants(grants, { siteRows = false } = {}) {
   if (!grants || typeof grants !== "object" || Array.isArray(grants)) return null;
-  const entries = Object.entries(grants)
-    .filter(([key]) => !key.startsWith("_"))
+  const table = new Map(Object.entries(grants));
+  const entries = liveGrantKeys(grants)
     // A row that is not a list denies rather than disappearing (and letting
     // the same token fall back to a broader client row).
-    .map(([key, sites]) => [
+    .map((key) => [
       key,
       siteRows
-        ? freezeSiteGrantValue(sites)
-        : (Array.isArray(sites) ? grantIds(sites) : []),
+        ? freezeSiteGrantValue(table.get(key))
+        : normalizeGrantIdList(table.get(key)),
     ]);
   return entries.length ? Object.fromEntries(entries) : null;
 }
@@ -1749,7 +1744,7 @@ export async function startEdge({
     if (!evidenceLedger || !anchorClient) {
       return { ok: false, reason: "export_unavailable" };
     }
-    const granted = grantIds(principalGrantRow(tenantGrantTable, identity));
+    const granted = normalizeGrantIdList(principalGrantRow(tenantGrantTable, identity));
     if (granted.length !== 1) {
       return { ok: false, reason: "not_entitled" };
     }

@@ -128,4 +128,23 @@ describe("group site grants over HTTP", () => {
     expect(body.result?.isError).toBe(true);
     expect(h.fake.count("A")).toBe(0);
   });
+
+  it("lets a revoked client row deny a matching sub allow (DEV-2441)", async () => {
+    h = await buildHarness({
+      grants: {
+        "sub:alice": ["site-a"],
+        "client:client-a": { revoked: true },
+      },
+    });
+    const token = await h.issuer.mint({
+      sub: "alice",
+      azp: "client-a",
+      scope: "mcp_connect mcp_read",
+      jti: "revoked-client-sub-allow",
+    });
+    const { names, body } = await listAndCall(token);
+    expect(names).toEqual([]);
+    expect(body.result?.isError).toBe(true);
+    expect(h.fake.count("A")).toBe(0);
+  });
 });

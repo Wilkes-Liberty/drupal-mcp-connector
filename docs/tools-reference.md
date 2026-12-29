@@ -508,7 +508,7 @@ Read-only audit and analysis tools. All respect the security config.
 | `drupal_report_recently_published` | — | Most recently published content. Omit `type` to read every node bundle, merged newest first; unreadable bundles are listed in `bundleErrors`. |
 | `drupal_report_field_completeness` | `type` | % of nodes with optional fields populated. Finds SEO gaps. Reads scalar and entity-reference fields. Each row has `populated`, `empty`, `absent` and `completenessPercent`; a node that omits the key is `absent` and stays out of the percentage. A field you name that is absent from every sampled node is listed in `notVisible` with a `notVisibleNote` and is not scored: it may be denied to this account, not exist on the content type, or be misspelled. `approximate` is true when the scan hits `sampleSize`. |
 | `drupal_report_taxonomy_usage` | `vocabulary`, `contentType` | How many nodes reference each term. Finds orphaned terms. |
-| `drupal_report_revision_hotspots` | `type` | Nodes with most revisions — spots churn. Requires D9.3+. |
+| `drupal_report_revision_hotspots` | `type` | Nodes with most revisions — spots churn. Requires Drupal 10/11 JSON:API revisions. |
 | `drupal_report_user_activity` | `inactiveDays` | Active/blocked/inactive user summary. |
 | `drupal_report_seo_audit` | `type` | Missing meta descriptions, title length, thin content. Meta descriptions use the rendered Metatag output via GraphQL when available (`metaSource`: `graphql`/`jsonapi`/`unavailable`); reports the meta check as unavailable rather than a false zero when no source is readable. |
 | `drupal_report_accessibility_audit` | `type` | Missing alt text, H1s in body, bad link text, tables without captions. |

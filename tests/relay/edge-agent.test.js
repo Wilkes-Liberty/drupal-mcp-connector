@@ -2197,6 +2197,29 @@ describe("attributable usage, quotas, and abuse signals (#256)", () => {
       .toBe(403);
   });
 
+  it("denies a sub allow when the matching client row is revoked (DEV-2441)", async () => {
+    const harness = await startTwoTenantHarness({
+      grants: {
+        "sub:alice": ["tenant-alpha"],
+        "client:desktop-app": { revoked: true },
+      },
+      tenantGrants: {
+        "sub:alice": ["tenant-a"],
+        "client:desktop-app": ["tenant-a"],
+      },
+    });
+    const rawA = await connectRawAgent({ port: harness.edge.agentPort, token: harness.tokenA });
+    const jwt = await issuer.signToken({ clientId: "desktop-app", sub: "alice" });
+    const denied = await modernCall(harness.edge.northboundUrl, jwt, {
+      name: "drupal_list_nodes",
+      args: { site: "tenant-alpha" },
+    });
+    expect(denied.status).toBe(403);
+    expect(JSON.parse(denied.body)).toEqual({ error: "not_entitled" });
+    await settle();
+    expect(rawA.frames.filter((frame) => frame.type === "mcp-request")).toEqual([]);
+  });
+
   it("denies cross-tenant usage reads and serves only the caller's partition", async () => {
     const usage = createUsageLedger();
     const harness = await startTwoTenantHarness({ tenantGrants: TENANT_GRANTS, usage });

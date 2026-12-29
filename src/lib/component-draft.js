@@ -15,6 +15,7 @@
 
 import {
   readNodeDraftInventory, assertDraftLangcode, mcpDraftPatch, assertMcpDraftPreflight,
+  assertWorkingDefaultLanguageDraft,
 } from "./sentinel-draft.js";
 import { entityRevisionId } from "./write-revision.js";
 import { paragraphPinsFromEntity } from "./err-relationships.js";
@@ -189,14 +190,10 @@ export async function writeComponentDraft(backend, input, { dryRun = false, site
     : "";
   if (!working && !operations.includes(OPEN_DRAFT_OPERATION)) throw capabilityError(OPEN_DRAFT_OPERATION);
   if (working) {
-    const row = (inventory.working.translations ?? []).find((r) => r?.langcode === defaultLang);
-    const state = typeof row?.moderation_state === "string" ? row.moderation_state : "";
-    if (!row || row.status === true || state === "published") {
-      throw new Error(
-        `The default language (${defaultLang}) is still published on the working copy, so it cannot be continued. ` +
-        "Publish or discard the other language's draft first. No write was attempted.",
-      );
-    }
+    assertWorkingDefaultLanguageDraft(inventory, defaultLang, () => new Error(
+      `The default language (${defaultLang}) is still published on the working copy, so it cannot be continued. ` +
+      "Publish or discard the other language's draft first. No write was attempted.",
+    ));
   }
 
   const pinHost = working

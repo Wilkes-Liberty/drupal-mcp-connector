@@ -407,6 +407,8 @@ describe("drupal_report_revision_hotspots", () => {
     const out = await handlers.drupal_report_revision_hotspots({ type: "article" });
     expect(out.nodes).toBeDefined();
     expect(out.nodes[0].id).toBe("n1");
+    expect(out.note).toMatch(/Drupal 10\/11/);
+    expect(out.note).not.toMatch(/9\.3/);
   });
 });
 

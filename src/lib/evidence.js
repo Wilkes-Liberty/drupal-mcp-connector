@@ -13,7 +13,7 @@
 
 import { digestPayload } from "./contracts/types.js";
 import { loadPinnedPublicKey, verifyInclusion } from "./anchor.js";
-import { principalGrantRow } from "./grant-row.js";
+import { liveGrantKeys, normalizeGrantIdList, principalGrantRow } from "./grant-row.js";
 import { POLICY_DIGEST } from "./policy-promotion.js";
 
 /** Explicit absences are identifiers, not missing fields. */
@@ -76,16 +76,6 @@ export const ASSESSOR_CONTROL_CATALOG = Object.freeze([
 
 function isRecord(value) {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
-}
-
-function cleanKey(value) {
-  const key = typeof value === "string" ? value.trim() : "";
-  return key && !key.startsWith("_") ? key : "";
-}
-
-function grantIds(values) {
-  if (!Array.isArray(values)) return [];
-  return [...new Set(values.map((value) => cleanKey(value)).filter(Boolean))];
 }
 
 function identifier(value, fallback = "") {
@@ -163,10 +153,10 @@ export function approvalId(approval) {
 export function normalizeEvidenceAnchor(raw) {
   if (raw === null || raw === undefined) return null;
   if (!isRecord(raw)) return invalid("evidenceAnchor");
-  const entries = Object.entries(raw)
-    .filter(([key]) => cleanKey(key));
-  if (!entries.length) return null;
-  const bag = new Map(entries);
+  const table = new Map(Object.entries(raw));
+  const keys = liveGrantKeys(raw);
+  if (!keys.length) return null;
+  const bag = new Map(keys.map((key) => [key, table.get(key)]));
   const publicKey = typeof bag.get("publicKey") === "string" ? bag.get("publicKey").trim() : "";
   if (!publicKey) return invalid("evidenceAnchor.publicKey");
   try {
@@ -383,7 +373,7 @@ export function readEvidence({
     return READ_DENIED;
   }
   if (!isRecord(tenantGrants)) return READ_DENIED;
-  const granted = grantIds(principalGrantRow(tenantGrants, identity));
+  const granted = normalizeGrantIdList(principalGrantRow(tenantGrants, identity));
   if (!granted.length) return READ_DENIED;
   const hint = typeof tenant === "string" && tenant.trim() ? tenant.trim() : null;
   if (hint && !granted.includes(hint)) return READ_DENIED;

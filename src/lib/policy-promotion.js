@@ -7,29 +7,11 @@
  * are never read here.
  */
 
+import { liveGrantKeys, normalizeGrantIdList } from "./grant-row.js";
+
 export const POLICY_DIGEST = /^[0-9a-f]{64}$/i;
 
 export const SEAL_PREFIX = "hmac-sha256:";
-
-function tableHasKeys(table) {
-  return Object.keys(table).some((key) => {
-    const id = key.trim();
-    return id && !id.startsWith("_");
-  });
-}
-
-function uniqueApprovals(raw) {
-  if (!Array.isArray(raw)) return [];
-  const seen = new Set();
-  const out = [];
-  for (const value of raw) {
-    const id = String(value).trim();
-    if (!id || id.startsWith("_") || seen.has(id)) continue;
-    seen.add(id);
-    out.push(id);
-  }
-  return out;
-}
 
 function portableDocument(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
@@ -66,7 +48,7 @@ export function normalizePromotions(promotions) {
     const bag = new Map(Object.entries(value));
     const document = portableDocument(bag.get("document"));
     if (!document || document.digest !== key) continue;
-    const approvals = uniqueApprovals(bag.get("approvals"));
+    const approvals = normalizeGrantIdList(bag.get("approvals"));
     entries.push([key, Object.freeze({
       digest: key,
       document,
@@ -88,7 +70,7 @@ export function promotionsRequired(promotions) {
   if (!promotions || typeof promotions !== "object" || Array.isArray(promotions)) {
     return false;
   }
-  return tableHasKeys(promotions);
+  return liveGrantKeys(promotions).length > 0;
 }
 
 /**

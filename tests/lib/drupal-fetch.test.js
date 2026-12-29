@@ -6,6 +6,7 @@ vi.mock("node-fetch", () => ({ default: vi.fn(async () => ({ ok: true, status: 2
 import fetch from "node-fetch";
 import { drupalFetch, drupalGraphqlFetch, drupalUploadFile, DRUPAL_FETCH_TIMEOUT_MS } from "../../src/lib/drupal-fetch.js";
 import { CLIENT_VERSION } from "../../src/lib/config.js";
+import { keepAliveAgentFor } from "../../src/lib/http-agents.js";
 import { clearToken } from "../../src/lib/oauth.js";
 import {
   createInFlightRegistry,
@@ -193,6 +194,36 @@ function uploadFixture() {
   writeFileSync(file, "x");
   return file;
 }
+
+describe("drupalFetch keep-alive agent", () => {
+  it("passes the shared keep-alive agent on JSON:API, GraphQL, and upload", async () => {
+    const file = uploadFixture();
+    const previousRoot = process.env.MCP_UPLOAD_ROOT;
+    process.env.MCP_UPLOAD_ROOT = tmpdir();
+    try {
+      await drupalFetch({ _name: "t", baseUrl: "https://x" }, "/jsonapi/node/article");
+      await drupalGraphqlFetch({ _name: "t", baseUrl: "https://x" }, { query: "{ ping }" });
+      await drupalUploadFile({ _name: "t", baseUrl: "https://x" }, "media", "image", "field_media_image", file);
+      const urls = [
+        "https://x/jsonapi/node/article",
+        "https://x/graphql",
+        "https://x/jsonapi/media/image/field_media_image",
+      ];
+      expect(vi.mocked(fetch).mock.calls.map(([url, opts]) => [url, opts.agent])).toEqual(
+        urls.map((url) => [url, keepAliveAgentFor(url)]),
+      );
+    } finally {
+      if (previousRoot === undefined) delete process.env.MCP_UPLOAD_ROOT;
+      else process.env.MCP_UPLOAD_ROOT = previousRoot;
+    }
+  });
+
+  it("selects the HTTP keep-alive agent for http:// hops", async () => {
+    await drupalFetch({ _name: "t", baseUrl: "http://x" }, "/jsonapi/node/article");
+    const url = "http://x/jsonapi/node/article";
+    expect(vi.mocked(fetch).mock.calls[0][1].agent).toBe(keepAliveAgentFor(url));
+  });
+});
 
 describe("drupalFetch northbound HTTP timeout", () => {
   it("attaches AbortSignal.timeout(30s) on JSON:API, GraphQL, and upload", async () => {

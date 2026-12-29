@@ -8,6 +8,7 @@ import {
   isUnpublishedWorkingDraft,
   isCarriedPublishedLanguage,
   inferDefaultDraftLangcode,
+  assertWorkingDefaultLanguageDraft,
   draftPatchHeaders,
   mcpDraftPatch,
   assertMcpDraftPreflight,
@@ -515,5 +516,67 @@ describe("working-draft detection (#400)", () => {
         ],
       },
     })).toBe("en");
+  });
+});
+
+describe("assertWorkingDefaultLanguageDraft", () => {
+  const unpublished = {
+    defaultLangcode: "en",
+    working: {
+      translations: [
+        { langcode: "en", status: false, moderation_state: "draft", default: true },
+        { langcode: "es", status: false, moderation_state: "draft" },
+      ],
+    },
+  };
+
+  it("allows an unpublished default-language working draft", () => {
+    expect(() => assertWorkingDefaultLanguageDraft(unpublished, "en", () => new Error("unused"))).not.toThrow();
+  });
+
+  it("does not call the error factory on the allow path", () => {
+    const errorFactory = vi.fn(() => new Error("unused"));
+    assertWorkingDefaultLanguageDraft(unpublished, "en", errorFactory);
+    expect(errorFactory).not.toHaveBeenCalled();
+  });
+
+  it("refuses a missing default-language row with the caller's error", () => {
+    const inventory = {
+      working: { translations: [{ langcode: "es", status: false, moderation_state: "draft" }] },
+    };
+    const err = new Error("caller missing row");
+    expect(() => assertWorkingDefaultLanguageDraft(inventory, "en", () => err)).toThrow(err);
+  });
+
+  it("refuses a published status on the default language", () => {
+    const inventory = {
+      working: {
+        translations: [{ langcode: "en", status: true, moderation_state: "published", default: true }],
+      },
+    };
+    expect(() => assertWorkingDefaultLanguageDraft(inventory, "en", () => new Error("published status")))
+      .toThrow("published status");
+  });
+
+  it("refuses a carried published moderation_state even when status is unpublished", () => {
+    const inventory = {
+      working: {
+        translations: [{ langcode: "en", status: false, moderation_state: "published", default: true }],
+      },
+    };
+    expect(() => assertWorkingDefaultLanguageDraft(inventory, "en", () => new Error("carried published")))
+      .toThrow("carried published");
+  });
+
+  it("refuses when the working copy has no translation rows", () => {
+    expect(() => assertWorkingDefaultLanguageDraft({ working: {} }, "en", () => new Error("no rows")))
+      .toThrow("no rows");
+  });
+
+  it("keeps a missing status as continue-able when moderation_state is not published", () => {
+    const inventory = {
+      working: { translations: [{ langcode: "en", moderation_state: "draft", default: true }] },
+    };
+    expect(() => assertWorkingDefaultLanguageDraft(inventory, "en", () => new Error("unused"))).not.toThrow();
   });
 });

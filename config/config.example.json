@@ -136,10 +136,11 @@
       },
       "serverTools": { "url": "/mcp" },
       "drushSsh": {
-        "_comment": "Development only. SSH target of the local web container. Whitelisted to config export/status — every other drupal_drush_* tool is blocked here. rawSql is omitted, so drupal_drush_sql_query is refused: raw SQL reads underneath Drupal's entity API and is only available through mcp_sentinel's governed SQL tool. To enable it, set rawSql:\"governed\" here and set allow_raw_sql on the site's policy profile. Then choose one path. With serverTools.bindings.sqlQuery mapped to a module tool (see _server_tools), the query goes to mcp_sentinel over the governed MCP endpoint and uses no SSH host, key or connection. Without a bindings object it runs over this SSH bridge, so also add \"mcp-sentinel:sql-query\" to allowedCommands.",
+        "_comment": "Development only. SSH target of the local web container. Whitelisted to config export/status — every other drupal_drush_* tool is blocked here. rawSql is omitted, so drupal_drush_sql_query is refused: raw SQL reads underneath Drupal's entity API and is only available through mcp_sentinel's governed SQL tool. To enable it, set rawSql:\"governed\" here and set allow_raw_sql on the site's policy profile. Then choose one path. With serverTools.bindings.sqlQuery mapped to a module tool (see _server_tools), the query goes to mcp_sentinel over the governed MCP endpoint and uses no SSH host, key or connection. Without a bindings object it runs over this SSH bridge, so also add \"mcp-sentinel:sql-query\" to allowedCommands. keyPath is the identity this example still uses. An ECDSA P-384 key may sit beside it at _parallelKeyPath; generate that key with OpenSSH (`ssh-keygen -t ecdsa -b 384 -f ~/.ssh/id_ecdsa_p384`) and authorize its public half beside the Ed25519 line. Leave keyPath on ~/.ssh/id_ed25519 until a login with the P-384 key is proven. Do not drop the Ed25519 key in the same change. This example does not pin a host key.",
         "host":            "<web-container-ssh-host>",
         "user":            "<web-container-ssh-user>",
         "keyPath":         "~/.ssh/id_ed25519",
+        "_parallelKeyPath": "~/.ssh/id_ecdsa_p384",
         "drupalRoot":      "/var/www/html/web",
         "port":            22,
         "allowedCommands": ["config:export", "config:status"]
