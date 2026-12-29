@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.12.0] - 2026-12-29
+
+### Added
+- Hosted `auth.grants` can map verified token `groups` and `roles` (including Keycloak `realm_access.roles`) to site names with `group:<name>` and `role:<name>` keys, so adding a person to a governed group grants the site without a per-user overlay. Existing `sub:` rows stay an explicit override. Deny always wins. Missing, malformed, or unverified membership claims fail closed.
+
+### Changed
+- Raise the Node.js runtime floor from 20 to 22.20 so HTTPS can negotiate the hybrid post-quantum TLS group X25519MLKEM768. Node 20 (OpenSSL 3.0) is no longer supported. The container image stays on Node 24 LTS, which already bundles OpenSSL 3.5 (DEV-1543).
+- Component, nested, and canonical drafts share one Sentinel helper that refuses continuing when the default language on the working copy is still published. Each path keeps its existing error type and message.
+- Grant table loaders now share `normalizeGrantIdList` and `liveGrantKeys` so trim, comment-key, and live-key checks cannot drift across site, tenant, usage, evidence, and promotion grants.
+- JSON:API, GraphQL, upload, and Sentinel context fetches now reuse the shared keep-alive HTTP(S) agent so multi-site listing does not open a TLS session per hop. Context fetch still uses an 8s budget and remaps a principal kill to the generic deny.
+
+### Security
+- Site-grant rows whose `revoked` value is not a boolean are refused at config load and relay-edge startup instead of being dropped. A mistyped revoke (`"true"`, `1`) can no longer keep group or role site access. `{ revoked: false }` remains not a revocation. Malformed `deny` lists and unknown row keys are also refused before freeze on the relay edge.
+- Site grants now apply a matching `client:` (or bare client-id) deny, empty list, revoke, or malformed row even when a `sub:` row is selected. A `sub:` allow list still replaces client allows; deny on either row always wins.
+
+### Docs
+- Revision tool copy now names Drupal 10/11 instead of Drupal 9.3+ JSON:API revisions, matching the declared Drupal floor.
+- The shipped `config/config.example.json` still points `drushSsh.keyPath` at `~/.ssh/id_ed25519` and now documents an ECDSA P-384 identity beside it (`~/.ssh/id_ecdsa_p384`). Leave the example on the Ed25519 key until a login with the P-384 key is proven.
+
 ## [5.11.1] - 2026-12-23
 
 ### Fixed
