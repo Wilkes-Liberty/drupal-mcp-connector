@@ -211,6 +211,16 @@ describe("verifyStatic — inbound_auth", () => {
     }));
     expect(statusOf(result, "inbound_auth")).toBe("pass");
   });
+
+  it("fails a site grant row whose revoked value is not a boolean (DEV-2348)", () => {
+    const result = run(secureConfig({
+      auth: {
+        grants: { "sub:alice": { revoked: "true" } },
+      },
+    }));
+    expect(statusOf(result, "inbound_auth")).toBe("fail");
+    expect(detailOf(result, "inbound_auth").join(" ")).toMatch(/revoked must be a boolean/);
+  });
 });
 
 describe("verifyStatic — transport", () => {

@@ -158,7 +158,10 @@ with typed keys `sub:<value>` (signed-in user), `client:<value>`
 rows union. A matching `sub:` allow list is an explicit override of
 group/role/client allows. Deny always wins: an empty list, `{ revoked: true }`,
 or `{ deny: ["site"] }` removes those sites even when a group would allow
-them. Missing, malformed, or unverified membership claims fail closed.
+them. `revoked` must be a boolean; a string such as `"true"` or `1` is
+refused at config load so a mistyped revoke cannot keep group or role
+allows. `{ revoked: false }` is not a revocation. Missing, malformed, or
+unverified membership claims fail closed.
 Bare keys keep the older lookup and log a startup warning. When the map
 is present, unknown principals see no targets. When the map is omitted, a
 token with no `sites` / `mcp_sites` claim is entitled to no sites

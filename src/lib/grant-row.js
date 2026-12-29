@@ -448,10 +448,13 @@ function parseNameList(value, { required }) {
 
 /**
  * Normalize one site-grant row. An array is an allow list (empty = deny
- * all). An object may name `allow`, `deny`, and `revoked`. Any other
- * shape is a denial, matching the older "non-list row denies" rule, unless
- * the object has unknown keys — those are malformed so a typo cannot
- * widen access.
+ * all). An object may name `allow`, `deny`, and `revoked`. `revoked`
+ * must be a boolean: `true` denies every site, `false` is not a
+ * revocation. Any other `revoked` value is malformed so a string such
+ * as `"true"` cannot be dropped and leave group/role allows in force.
+ * Any other shape is a denial, matching the older "non-list row denies"
+ * rule, unless the object has unknown keys — those are malformed so a
+ * typo cannot widen access.
  *
  * @param {unknown} value
  * @returns {{allow: string[], deny: string[], denyAll: boolean, malformed: boolean, allowOverride: boolean}}
@@ -475,15 +478,19 @@ function parseSiteGrantRow(value) {
     if (keys.some((key) => !GRANT_ROW_OBJECT_KEYS.includes(key))) {
       return { allow: [], deny: [], denyAll: true, malformed: true, allowOverride: false };
     }
-    if (value.revoked === true) {
+    const bag = new Map(Object.entries(value));
+    if (bag.has("revoked") && typeof bag.get("revoked") !== "boolean") {
+      return { allow: [], deny: [], denyAll: true, malformed: true, allowOverride: false };
+    }
+    if (bag.get("revoked") === true) {
       return { allow: [], deny: [], denyAll: true, malformed: false, allowOverride: false };
     }
-    const allow = parseNameList(value.allow, { required: false });
-    const deny = parseNameList(value.deny, { required: false });
+    const allow = parseNameList(bag.get("allow"), { required: false });
+    const deny = parseNameList(bag.get("deny"), { required: false });
     if (allow.malformed || deny.malformed) {
       return { allow: [], deny: [], denyAll: true, malformed: true, allowOverride: false };
     }
-    const allowOverride = Object.hasOwn(value, "allow");
+    const allowOverride = bag.has("allow");
     return {
       allow: allow.names,
       deny: deny.names,
@@ -497,14 +504,30 @@ function parseSiteGrantRow(value) {
 
 /**
  * Preserve array rows and `{ allow, deny, revoked }` objects; anything
- * else becomes an empty list (a denial).
+ * else becomes an empty list (a denial). A malformed row is frozen as
+ * given so a later parse still sees the defect. Coercing `"true"` off
+ * `revoked`, dropping a non-list `deny`, or `String()`-casting a
+ * non-string allow entry would turn a denial into an empty object that
+ * unions with group/role allows.
  *
  * @param {unknown} value
- * @returns {string[]|{allow?: string[], deny?: string[], revoked?: boolean}}
+ * @returns {string[]|{allow?: string[], deny?: string[], revoked?: boolean}|object}
  */
 export function freezeSiteGrantValue(value) {
-  if (Array.isArray(value)) return value.map(String);
+  if (Array.isArray(value)) {
+    if (value.some((item) => typeof item !== "string")) {
+      return Object.freeze([...value]);
+    }
+    return value.map(String);
+  }
   if (value && typeof value === "object") {
+    if (parseSiteGrantRow(value).malformed) {
+      const entries = [...new Map(Object.entries(value))].map(([key, item]) => [
+        key,
+        Array.isArray(item) ? Object.freeze([...item]) : item,
+      ]);
+      return Object.freeze(Object.fromEntries(entries));
+    }
     const out = {};
     if (Array.isArray(value.allow)) out.allow = value.allow.map(String);
     if (Array.isArray(value.deny)) out.deny = value.deny.map(String);
@@ -516,7 +539,8 @@ export function freezeSiteGrantValue(value) {
 
 /**
  * Refuse site-grant rows that are not a string list or `{ allow, deny,
- * revoked }`. `group:` / `role:` keys are allowed only on site grants.
+ * revoked }`. `revoked` must be a boolean. `group:` / `role:` keys are
+ * allowed only on site grants.
  *
  * @param {object|null} table
  * @param {string} tableName
@@ -526,7 +550,17 @@ export function freezeSiteGrantValue(value) {
 export function assertSiteGrantRows(table, tableName) {
   if (!table || typeof table !== "object" || Array.isArray(table)) return;
   for (const key of liveGrantKeys(table)) {
-    const row = parseSiteGrantRow(new Map(Object.entries(table)).get(key));
+    const raw = new Map(Object.entries(table)).get(key);
+    if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+      const bag = new Map(Object.entries(raw));
+      if (bag.has("revoked") && typeof bag.get("revoked") !== "boolean") {
+        throw new Error(
+          `${tableName} ${JSON.stringify(key)} revoked must be a boolean, `
+          + `not ${JSON.stringify(bag.get("revoked"))}.`,
+        );
+      }
+    }
+    const row = parseSiteGrantRow(raw);
     if (row.malformed) {
       throw new Error(
         `${tableName} ${JSON.stringify(key)} is not a site list or `

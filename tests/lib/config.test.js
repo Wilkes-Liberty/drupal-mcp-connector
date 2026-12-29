@@ -327,6 +327,20 @@ describe("typed grant keys (DEV-1535)", () => {
     });
     expect(() => loadConfig()).toThrow(/Config error: auth\.grants "group:mcp-access" is not a site list/);
   });
+
+  it("refuses a non-boolean revoked on a site grant row (DEV-2348)", async () => {
+    const { loadConfig } = await loadWithAuth({
+      grants: { "sub:alice": { revoked: "true" } },
+    });
+    expect(() => loadConfig()).toThrow(/Config error: auth\.grants "sub:alice" revoked must be a boolean/);
+  });
+
+  it("refuses a non-list deny on a site grant row", async () => {
+    const { loadConfig } = await loadWithAuth({
+      grants: { "sub:alice": { allow: ["dev"], deny: "dev" } },
+    });
+    expect(() => loadConfig()).toThrow(/Config error: auth\.grants "sub:alice" is not a site list/);
+  });
 });
 
 describe("MCP_CONFIG_FILE", () => {

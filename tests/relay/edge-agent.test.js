@@ -2325,6 +2325,38 @@ describe("attributable usage, quotas, and abuse signals (#256)", () => {
     expect(failure.message).toContain("auth.grants has both a typed key and a bare key for \"alice\"");
   });
 
+  it("refuses to start when a site grant revoked value is not a boolean (DEV-2348)", async () => {
+    const failure = await startEdge(baseEdgeOptions({
+      grants: { "sub:alice": { revoked: "true" } },
+    })).then(() => null, (error) => error);
+    expect(failure).toBeInstanceOf(EdgeStartupError);
+    expect(failure.message).toContain("revoked must be a boolean");
+  });
+
+  it("refuses to start when a site grant deny is not a list (DEV-2348)", async () => {
+    const failure = await startEdge(baseEdgeOptions({
+      grants: { "sub:alice": { allow: ["tenant-alpha"], deny: "tenant-alpha" } },
+    })).then(() => null, (error) => error);
+    expect(failure).toBeInstanceOf(EdgeStartupError);
+    expect(failure.message).toContain("is not a site list");
+  });
+
+  it("refuses to start when a site grant row has an unknown key (DEV-2348)", async () => {
+    const failure = await startEdge(baseEdgeOptions({
+      grants: { "sub:alice": { uuid: "not-a-grant" } },
+    })).then(() => null, (error) => error);
+    expect(failure).toBeInstanceOf(EdgeStartupError);
+    expect(failure.message).toContain("is not a site list");
+  });
+
+  it("refuses to start when a site grant allow list has a non-string entry (DEV-2348)", async () => {
+    const failure = await startEdge(baseEdgeOptions({
+      grants: { "sub:alice": ["tenant-alpha", 1] },
+    })).then(() => null, (error) => error);
+    expect(failure).toBeInstanceOf(EdgeStartupError);
+    expect(failure.message).toContain("is not a site list");
+  });
+
   it("refuses to start on a quota table it cannot read, naming the defect", async () => {
     for (const [quotas, reason] of [
       ["oops", "quotas"],
