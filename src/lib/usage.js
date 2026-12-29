@@ -17,7 +17,7 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { principalGrantRow } from "./grant-row.js";
+import { liveGrantKeys, normalizeGrantIdList, principalGrantRow } from "./grant-row.js";
 import { createRateLimiter } from "./rate-limit.js";
 
 /** Record phases. A denied decision never has a receipt. */
@@ -41,22 +41,12 @@ const DEFAULT_LOCK_SEC = 300;
 const DEFAULT_MAX_RECORDS = 10_000;
 const DEFAULT_MAX_KEYS = 10_000;
 
-function cleanKey(value) {
-  const key = typeof value === "string" ? value.trim() : "";
-  return key && !key.startsWith("_") ? key : "";
-}
-
 function positiveInt(value) {
   return Number.isInteger(value) && value > 0 ? value : null;
 }
 
 function isRecord(value) {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
-}
-
-function grantIds(values) {
-  if (!Array.isArray(values)) return [];
-  return [...new Set(values.map((value) => cleanKey(value)).filter(Boolean))];
 }
 
 function identityValue(value) {
@@ -89,7 +79,7 @@ export function usagePrincipalKey(identity) {
  */
 export function attributedTenant(identity, tenantGrants) {
   if (!isRecord(identity) || !isRecord(tenantGrants)) return null;
-  const granted = grantIds(principalGrantRow(tenantGrants, identity));
+  const granted = normalizeGrantIdList(principalGrantRow(tenantGrants, identity));
   return granted.length === 1 ? granted[0] : null;
 }
 
@@ -105,10 +95,11 @@ function invalid(reason) {
 function quotaRows(raw, name) {
   if (raw === undefined || raw === null) return { rows: Object.freeze({}), required: false };
   if (!isRecord(raw)) return invalid(name);
+  const table = new Map(Object.entries(raw));
   const entries = [];
-  for (const [rawKey, value] of Object.entries(raw)) {
-    const key = cleanKey(rawKey);
-    if (!key) continue;
+  for (const rawKey of liveGrantKeys(raw)) {
+    const key = rawKey.trim();
+    const value = table.get(rawKey);
     if (!isRecord(value)) return invalid(`${name}.${key}`);
     const requests = positiveInt(value.requests);
     if (requests === null) return invalid(`${name}.${key}.requests`);
@@ -154,8 +145,8 @@ function abuseBlock(raw) {
 export function normalizeQuotas(raw) {
   if (raw === null || raw === undefined) return null;
   if (!isRecord(raw)) return invalid("quotas");
-  for (const rawKey of Object.keys(raw)) {
-    const key = cleanKey(rawKey);
+  for (const rawKey of liveGrantKeys(raw)) {
+    const key = rawKey.trim();
     if (key && !QUOTA_KEYS.has(key)) return invalid(key);
   }
   const bag = new Map(Object.entries(raw));
@@ -475,7 +466,7 @@ export function readUsage({
     return READ_DENIED;
   }
   if (!isRecord(tenantGrants)) return READ_DENIED;
-  const granted = grantIds(principalGrantRow(tenantGrants, identity));
+  const granted = normalizeGrantIdList(principalGrantRow(tenantGrants, identity));
   if (!granted.length) return READ_DENIED;
   const hint = typeof tenant === "string" && tenant.trim() ? tenant.trim() : null;
   if (hint && !granted.includes(hint)) return READ_DENIED;
