@@ -40,6 +40,7 @@ import { entityLooksModerated } from "./moderation-default.js";
 import {
   supportsSentinelDraft, isMissingDraftEndpoint,
   readOptionalDraftInventory, mcpDraftPatch, assertMcpDraftPreflight,
+  assertWorkingDefaultLanguageDraft,
 } from "./sentinel-draft.js";
 import { OPEN_DRAFT_OPERATION } from "./component-draft.js";
 
@@ -358,11 +359,9 @@ async function selectGovernedDraft(backend, ref, identity) {
     throw new RevisionIdentityError(ref.entityType, "the draft inventory omitted the default language");
   }
   if (continuing) {
-    const row = (inventory.working?.translations ?? []).find((entry) => entry?.langcode === langcode);
-    const state = typeof row?.moderation_state === "string" ? row.moderation_state : "";
-    if (!row || row.status === true || state === "published") {
-      throw new RevisionIdentityError(ref.entityType, "the working language is not an unpublished draft");
-    }
+    assertWorkingDefaultLanguageDraft(inventory, langcode, () => new RevisionIdentityError(
+      ref.entityType, "the working language is not an unpublished draft"
+    ));
   }
   return {
     live: String(identity.liveVid),

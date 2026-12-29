@@ -708,6 +708,29 @@ export function inferDefaultDraftLangcode(inventory) {
 }
 
 /**
+ * Refuse when the default language on the working copy is not an unpublished
+ * draft. Callers pass `errorFactory` so each path keeps its error type and
+ * message.
+ *
+ * This is the shared continue-default-language check, not
+ * `isUnpublishedWorkingDraft`: a missing `status` still continues, and
+ * `moderation_state` is compared as stored (no trim or lowercase).
+ *
+ * @param {object} inventory Sentinel translation inventory.
+ * @param {string} defaultLang Default language code.
+ * @param {() => Error} errorFactory Builds the caller's refusal.
+ * @returns {void}
+ * @throws {Error} The error from `errorFactory`.
+ */
+export function assertWorkingDefaultLanguageDraft(inventory, defaultLang, errorFactory) {
+  const row = (inventory.working?.translations ?? []).find((item) => item?.langcode === defaultLang);
+  const state = typeof row?.moderation_state === "string" ? row.moderation_state : "";
+  if (!row || row.status === true || state === "published") {
+    throw errorFactory();
+  }
+}
+
+/**
  * Ensure inventory discovery does not turn a published language into a draft.
  * Sentinel still validates the revision pair and language on every request.
  * @param {object} inventory
