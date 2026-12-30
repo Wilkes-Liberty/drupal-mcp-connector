@@ -84,7 +84,7 @@
 import { serveStdio, StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 
 import { assertLocalPkce } from "./lib/pkce-cli.js";
-import { listSiteNames, getTlsConfig, loadConfig, CLIENT_VERSION, SERVER_INFO } from "./lib/config.js";
+import { listSiteNames, getDefaultSiteName, getTlsConfig, loadConfig, CLIENT_VERSION, SERVER_INFO } from "./lib/config.js";
 import { loadLocalSecrets, secretLoadFatalMessage, secretTableMismatchMessage } from "./lib/load-secrets.js";
 import {
   resolveInboundAuthConfig,
@@ -190,7 +190,9 @@ const RESOURCES = [
 const moduleTools = createModuleToolRegistry();
 
 /**
- * Warm per-site catalogs without blocking serveStdio or HTTP listen.
+ * Warm the default site catalog without blocking serveStdio or HTTP listen.
+ * Other sites stay cold until tools/list or a tool call needs them, so a
+ * short-lived process does not mint an OAuth token for every configured site.
  * Process start uses the local principal; MCP initialize uses the request
  * identity so a hosted session prefetches its own bucket.
  *
@@ -200,7 +202,9 @@ function warmSiteCatalogs() {
   try {
     const sites = listResolvableSiteConfigs();
     const identity = getRequestIdentity();
-    prefetchSiteCatalogs(sites, {
+    const defaultName = getDefaultSiteName();
+    const warm = sites.filter((site) => site._name === defaultName);
+    prefetchSiteCatalogs(warm, {
       identity,
       work: createSiteCatalogWork({ sites, identity }),
     });
