@@ -24,6 +24,10 @@ import { grantedScopesSatisfy } from "./scope-satisfaction.js";
  *                                  security is omitted or has no preset (#140).
  *   "preset": "write-plane"        Governed writes (no delete/mutations) on the content set
  *                                  (node, term, media + structural content entities).
+ *   "preset": "source-governed"    MCP Sentinel on the site decides content policy: creates, updates,
+ *                                  deletes and publishes are sent on. The connector keeps its own
+ *                                  technical limits. Needs "requireGovernance": true on the site;
+ *                                  without it the config does not load.
  *
  * Secrets, the agent's own governance config, and account data (see SENSITIVE_DENY)
  * are always denied on the content/developer tiers, regardless of the allowlist.
@@ -95,7 +99,9 @@ import { grantedScopesSatisfy } from "./scope-satisfaction.js";
 // (oauth2_token, key, consumer, mcp_tool_config, profile, webform_submission,
 // …), so anything not explicitly listed stays denied. Widen these groups to
 // grant capability; never flip a content/developer tier to allowedEntityTypes:
-// null.
+// null. `source-governed` has no allowlist because MCP Sentinel decides which
+// types an agent may use. It is refused unless the site requires governance, and
+// its longer denylist (SOURCE_GOVERNED_DENY) names types an allowlist would hide.
 
 // Content (fieldable) entities used to build and manage page content. All are
 // JSON:API-writable, so the standard entity tools create/update them directly.
@@ -139,6 +145,32 @@ const SENSITIVE_DENY = [
   "encryption_profile",
   "mcp_tool_config",
   "mcp_policy_profile",
+];
+
+// The preset that leaves content policy to MCP Sentinel (#616).
+const SOURCE_GOVERNED_PRESET = "source-governed";
+
+// Content tiers never reach these because their allowlist omits them.
+// `source-governed` has no allowlist, so it names them. None is content: they
+// hold credentials, grant account access, or are Sentinel's own controls (an
+// agent must not reach the queue that approves its requests).
+const SOURCE_GOVERNED_DENY = [
+  ...SENSITIVE_DENY,
+  // Account access and token issue.
+  "user_role",
+  "oauth2_scope",
+  "oauth2_token_type",
+  "oauth2_device_code",
+  // Integration settings that carry credentials.
+  "openid_connect_client",
+  "key_config_override",
+  "next_site",
+  "search_api_server",
+  "tmgmt_translator",
+  // Agent governance.
+  "mcp_approval_request",
+  "mcp_admin_grant",
+  "mcp_prompt_config",
 ];
 
 // ---------------------------------------------------------------------------
@@ -252,6 +284,24 @@ const PRESETS = {
     entityRules: {},
     globalRedactedFields: ["pass", "mail"],
   },
+
+  [SOURCE_GOVERNED_PRESET]: {
+    // Content policy belongs to MCP Sentinel; no entityRules or allowlist here.
+    // resolveSecurityConfig() uses this only when the site requires governance.
+    readOnly: false,
+    allowDestructive: true,           // entity deletes only; see assertModuleUninstallAllowed()
+    allowPublish: true,               // stated publishes only; see withUnpublishedDefault()
+    allowGraphql: false,              // raw GraphQL skips the denylist and redaction (#142)
+    allowGraphqlMutations: false,
+    allowConfigRead: true,            // still needs mcp_config_read; Sentinel decides per object
+    allowConfigWrite: false,
+    allowedEntityTypes: null,
+    deniedEntityTypes: [...SOURCE_GOVERNED_DENY],
+    entityRules: {},
+    // Credentials only. `mail` and `field_private` are personal or editorial
+    // data, which Sentinel's redacted_fields decides.
+    globalRedactedFields: ["pass", "field_api_key", "field_token"],
+  },
 };
 
 // ---------------------------------------------------------------------------
@@ -353,14 +403,63 @@ function resolveCoreExtensionOptIn(raw) {
 /** Default when `security.preset` is omitted — least privilege, not open mode (#140). */
 export const DEFAULT_SECURITY_PRESET = "production-strict";
 
+/** Raw keys that still apply when `source-governed` is refused. None can permit an operation. */
+const NARROWING_KEYS = new Set([
+  "allowedEntityTypes", "deniedEntityTypes", "entityRules", "globalRedactedFields",
+  "protectedModules", "declaredCeiling", "readBudgets",
+]);
+
+/**
+ * Why a site may not use the `source-governed` preset, or null when it may or
+ * does not ask for it. The preset leaves content policy to MCP Sentinel, so it
+ * is only valid where the connector verifies Sentinel before every governed
+ * path, which `requireGovernance: true` turns on.
+ * @param {object} site Site config.
+ * @returns {?string}
+ */
+export function sourceGovernedPresetProblem(site) {
+  if (site?.security?.preset !== SOURCE_GOVERNED_PRESET || site.requireGovernance === true) return null;
+  return `security.preset "${SOURCE_GOVERNED_PRESET}" needs "requireGovernance": true on the site. ` +
+    "The preset leaves content policy to MCP Sentinel, and without that key the connector never checks that Sentinel is enforcing. " +
+    "Add the key, or choose another preset.";
+}
+
+/**
+ * Who decides content policy on a `source-governed` site, for status output.
+ * The connector cannot know the answer in advance: Sentinel's readiness
+ * response says that its contract is in force, not what its policy permits.
+ * @param {object} site Site config.
+ * @returns {?{decidedBy: string, note: string}} Null on every other preset.
+ */
+export function contentPolicyStatement(site) {
+  if (site?.security?.preset !== SOURCE_GOVERNED_PRESET || sourceGovernedPresetProblem(site)) return null;
+  return {
+    decidedBy: "mcp_sentinel",
+    note: "MCP Sentinel on the site decides each content read, create, update, delete and publish. " +
+      "The connector sends the request on and does not know the answer before Sentinel gives it. " +
+      "A passing readiness check means the governance contract is in force, not that an operation is permitted.",
+  };
+}
+
 /**
  * Resolve a site's effective security config by layering explicit `security`
  * keys over the selected preset (explicit keys win; redacted-field lists merge).
+ *
+ * `source-governed` differs in two ways. Without `requireGovernance: true` it
+ * resolves to `production-strict` and only explicit keys that narrow access
+ * apply. And `deniedEntityTypes` adds to its denylist instead of replacing it:
+ * with no allowlist behind it, a replaced list would open account and secret
+ * types to writes.
  * @param {object} site Site config (reads site.security).
  * @returns {object} Effective security config used by the assert/redact helpers.
  */
 export function resolveSecurityConfig(site) {
-  const raw = site.security ?? {};
+  const configured = site.security ?? {};
+  const refused = sourceGovernedPresetProblem(site) !== null;
+  const raw = refused
+    ? Object.fromEntries(Object.entries(configured).filter(([key]) => NARROWING_KEYS.has(key)))
+    : configured;
+  const sourceGoverned = raw.preset === SOURCE_GOVERNED_PRESET;
   // Explicit preset wins; bare {} / missing security → production-strict (#140).
   // Open mode requires `preset: "development"` (or another named preset).
   const presetName = raw.preset ?? DEFAULT_SECURITY_PRESET;
@@ -379,7 +478,9 @@ export function resolveSecurityConfig(site) {
     allowConfigRead:       raw.allowConfigRead       ?? preset.allowConfigRead       ?? false,
     allowConfigWrite:      raw.allowConfigWrite      ?? preset.allowConfigWrite      ?? false,
     allowedEntityTypes:    raw.allowedEntityTypes    ?? preset.allowedEntityTypes,
-    deniedEntityTypes:     raw.deniedEntityTypes     ?? preset.deniedEntityTypes,
+    deniedEntityTypes:     sourceGoverned || refused
+      ? [...new Set([...SOURCE_GOVERNED_DENY, ...[].concat(raw.deniedEntityTypes ?? [])])]
+      : raw.deniedEntityTypes ?? preset.deniedEntityTypes,
     entityRules:           mergeEntityRules(preset.entityRules, raw.entityRules ?? {}),
     globalRedactedFields:  [
       ...(preset.globalRedactedFields ?? []),
@@ -394,6 +495,8 @@ export function resolveSecurityConfig(site) {
     // Not a preset value either: strict on every preset (#349).
     allowCoreExtensionChange: coreExtension.allowed,
     coreExtensionChangeError: coreExtension.error,
+    // Present only here, so other presets resolve exactly as before.
+    ...(sourceGoverned ? { sourceGoverned: true } : {}),
   };
 }
 
@@ -593,12 +696,23 @@ export function assertDestructiveAllowed(secConfig, entityType, id) {
  * protected-module list (#346). Fails closed: a security config that is
  * malformed, or that never went through resolveSecurityConfig(), refuses every
  * uninstall.
+ *
+ * A `source-governed` site refuses every uninstall (#616). It permits deletes
+ * so that Sentinel can decide them, but Drush runs over SSH, where Sentinel's
+ * entity policy does not apply. An explicit `allowDestructive: true` does not
+ * change this.
  * @param {object} secConfig Resolved security config.
  * @param {string} moduleName Module machine name, already validated.
  * @returns {void}
  * @throws {SecurityError} if the module is protected or the list cannot be trusted.
  */
 export function assertModuleUninstallAllowed(secConfig, moduleName) {
+  if (secConfig?.sourceGoverned) {
+    throw new SecurityError(
+      `Module "${moduleName}" cannot be uninstalled on a site with the "${SOURCE_GOVERNED_PRESET}" preset. ` +
+      "That preset leaves content deletes to MCP Sentinel, and a Drush uninstall does not go through Sentinel."
+    );
+  }
   if (secConfig?.protectedModulesError || !Array.isArray(secConfig?.protectedModules)) {
     throw new SecurityError(
       "Module uninstall is blocked because this site's protected-module config cannot be read. " +
@@ -725,7 +839,7 @@ export function isPublishBearing(attributes = {}) {
 /**
  * Local, fail-fast publish gate, symmetric with assertDestructiveAllowed. When
  * the connector is not permitted to publish (allowPublish false — the default in
- * every preset except `development`), a write that is publish-bearing
+ * every preset except `development` and `source-governed`), a write that is publish-bearing
  * (`status: true` or `moderation_state: "published"`) is refused before the
  * round-trip, rather than being silently dropped by a moderated-bundle retry or
  * a server-side gate (see #111/#114/#139). Client-side convenience only — the
@@ -752,7 +866,10 @@ export function assertPublishAllowed(secConfig, attributes = {}) {
 const UNPUBLISHED_BY_DEFAULT = new Set(["paragraphs_library_item"]);
 
 /**
- * Attributes for a create on a tier that cannot publish.
+ * Attributes for a create on a tier that cannot publish, or on a
+ * `source-governed` site. There a stated publish is sent on for Sentinel to
+ * decide, but an omitted status is not a request to publish: where Sentinel's
+ * policy permits publishing, it would let Drupal's default put the item live.
  *
  * A Paragraphs Library item is published by default in Drupal. On a site that
  * does not moderate library items, a create that omits `status` would put the
@@ -767,7 +884,7 @@ const UNPUBLISHED_BY_DEFAULT = new Set(["paragraphs_library_item"]);
  * @returns {object} Attributes to send.
  */
 export function withUnpublishedDefault(secConfig, entityType, attributes = {}) {
-  if (secConfig.allowPublish || !UNPUBLISHED_BY_DEFAULT.has(entityType)) return attributes;
+  if ((secConfig.allowPublish && !secConfig.sourceGoverned) || !UNPUBLISHED_BY_DEFAULT.has(entityType)) return attributes;
   if ("status" in attributes || "moderation_state" in attributes) return attributes;
   return { ...attributes, status: false };
 }
@@ -998,6 +1115,8 @@ export function redactCanonicalEntity(entity, secConfig, entityType) {
  */
 export function getSecuritySummary(site) {
   const cfg = resolveSecurityConfig(site);
+  const contentPolicy = contentPolicyStatement(site);
+  const presetProblem = sourceGovernedPresetProblem(site);
   return {
     site:                  site._name,
     preset:                site.security?.preset ?? `${DEFAULT_SECURITY_PRESET} (default)`,
@@ -1018,5 +1137,7 @@ export function getSecuritySummary(site) {
     ...(cfg.protectedModulesError ? { protectedModulesError: cfg.protectedModulesError } : {}),
     allowCoreExtensionChange: cfg.allowCoreExtensionChange,
     ...(cfg.coreExtensionChangeError ? { coreExtensionChangeError: cfg.coreExtensionChangeError } : {}),
+    ...(contentPolicy ? { contentPolicy } : {}),
+    ...(presetProblem ? { presetError: `${presetProblem} Until then the site is read-only.` } : {}),
   };
 }

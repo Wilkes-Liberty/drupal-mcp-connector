@@ -26,6 +26,7 @@ import {
   getConfiguredScopes,
   hasScope,
   hasConfigReadScope,
+  contentPolicyStatement,
   CORE_EXTENSION_CONFIG,
   SecurityError,
 } from "../lib/security.js";
@@ -200,6 +201,11 @@ async function whoami({ site: siteName, _resolvedSource }) {
   const canWrite  = !sec.readOnly && hasScope(site, "mcp_write");
   const canConfig = hasScope(site, "mcp_config");
   const canConfigRead = hasConfigReadScope(site);
+  // On a source-governed site a request that passes the connector's own gates
+  // is decided by Sentinel, so `true` would be a claim this process cannot
+  // make. `false` stays: it is a refusal the connector makes itself.
+  const contentPolicy = contentPolicyStatement(site);
+  const capability = (allowed) => (allowed && contentPolicy ? "sentinel" : allowed);
   const identity = getRequestIdentity();
   // Dispatch may inject `site` after a default/grant resolution. Prefer the
   // authoritative source so `target` and `_target` cannot disagree (#167).
@@ -216,16 +222,17 @@ async function whoami({ site: siteName, _resolvedSource }) {
     api: site.api ?? "auto",
     serverToolsConfigured: Boolean(site.serverTools?.url),
     capabilities: {
-      read:        hasScope(site, "mcp_read"),
-      write:       canWrite,
-      delete:      sec.allowDestructive && canWrite,
-      configRead:  sec.allowConfigRead  && canConfigRead,
-      configWrite: sec.allowConfigWrite && !sec.readOnly && canConfig,
+      read:        capability(hasScope(site, "mcp_read")),
+      write:       capability(canWrite),
+      delete:      capability(sec.allowDestructive && canWrite),
+      configRead:  capability(sec.allowConfigRead && canConfigRead),
+      configWrite: capability(sec.allowConfigWrite && !sec.readOnly && canConfig),
       // Local publish policy (allowPublish), symmetric with delete/config caps.
-      // Defaults false in every preset except `development`; the remote Drupal's
+      // False unless the preset or an explicit key allows it; the remote Drupal's
       // own permissions (and any server-side governance) remain authoritative.
-      publish:     sec.allowPublish && canWrite,
+      publish:     capability(sec.allowPublish && canWrite),
     },
+    ...(contentPolicy ? { contentPolicy } : {}),
   };
 }
 

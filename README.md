@@ -180,6 +180,7 @@ set `"preset": "development"` explicitly.
 | `auditor` | Read-only; secrets/governance/account types denied; user PII redacted when user is allowed |
 | `production-strict` | Read-only; same sensitive denylist as auditor; broad PII field redaction (**default**) |
 | `write-plane` | Create/update content set for agents; no deletes; no GraphQL; publish off by default |
+| `source-governed` | MCP Sentinel decides content policy, including deletes and publishing; the connector keeps its technical limits. Requires `requireGovernance: true` |
 
 Additional connector-side gates (2.1+ / 2.2+):
 
@@ -287,7 +288,8 @@ See [PRIVACY.md](PRIVACY.md).
 After `init` and a green `doctor`, in the MCP client (real tool names):
 
 1. **Who am I?** Call `drupal_mcp_whoami`. Confirm `tier`, `preset`, and
-   `capabilities.publish` (false on `production-strict` / `content-editor`).
+   `capabilities.publish` (false on `production-strict` / `content-editor`;
+   `"sentinel"` on `source-governed`, where MCP Sentinel decides each request).
 2. **What can I see?** Call `drupal_list_sites`, then `drupal_list_nodes` with
    `{ "type": "article", "status": false, "limit": 5 }` (unpublished only) or
    `drupal_get_node` on a staging UUID. Prefer `drupal_search_content` for a

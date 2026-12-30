@@ -10,7 +10,7 @@
 import { readFileSync }                  from "node:fs";
 import { resolve }                       from "node:path";
 import { validateBaseUrl }               from "./validate.js";
-import { SecurityError }                 from "./security.js";
+import { SecurityError, sourceGovernedPresetProblem } from "./security.js";
 import { getAccessToken }                from "./oauth.js";
 import {
   getExchangedToken,
@@ -266,7 +266,8 @@ export function loadConfig() {
  * @param {object} cfg Parsed config.
  * @returns {void}
  * @throws {Error} if `sites` is missing/malformed or a site lacks baseUrl.
- * @throws {SecurityError} if a non-localhost baseUrl is not HTTPS (via validateBaseUrl).
+ * @throws {SecurityError} if a non-localhost baseUrl is not HTTPS (via validateBaseUrl),
+ *   or a site uses the `source-governed` preset without `requireGovernance: true`.
  */
 function validateConfig(cfg) {
   if (!cfg.sites || typeof cfg.sites !== "object") {
@@ -280,6 +281,9 @@ function validateConfig(cfg) {
 
     // Enforce HTTPS for non-localhost — throws SecurityError for plain HTTP
     site.baseUrl = validateBaseUrl(site.baseUrl, name);
+
+    const presetProblem = sourceGovernedPresetProblem(site);
+    if (presetProblem) throw new SecurityError(`Config error: site "${name}": ${presetProblem}`);
 
     validateSitePkce(site);
     validateTokenExchangeConfig(site, name);

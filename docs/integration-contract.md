@@ -135,7 +135,9 @@ The connector enforces a **complementary, defence-in-depth** policy on its side
 recommended governance profile (no delete, no GraphQL mutations, entity access
 limited to `node`/`taxonomy_term`/`media`, `user` denied, `pass`/`mail` redacted).
 The connector preset is advisory hardening; **the Drupal-side policy is the policy
-of record.**
+of record.** The `source-governed` preset does not mirror a content policy at all.
+It sends content requests on for MCP Sentinel to decide, and is accepted only with
+`requireGovernance: true`.
 
 ## 5. Backends
 
@@ -213,8 +215,11 @@ mirrored by the connector preset:
 `drupal_mcp_whoami` reports the effective tier, scopes, capabilities, and
 resolved `target` (`name`, `baseUrl`, `source`) for a site. Every other
 site-addressing tool echoes the same block as `_target`.
+On the `source-governed` preset a capability is `"sentinel"` instead of `true`, and the
+result carries a `contentPolicy` note: MCP Sentinel decides each request, so the
+connector does not claim the permission. `false` still means the connector refuses.
 `publish` is derived from the local `allowPublish` policy (default off in every preset
-except `development`); a write is publish-bearing if it carries `status: true` or
+except `development` and `source-governed`); a write is publish-bearing if it carries `status: true` or
 `moderation_state: "published"`. The server-side governance remains the real authority. The drush bridge is wired on
 `dev` only and pinned via `drushSsh.allowedCommands` to `config:export` /
 `config:status` — the export step turns a governed live config change into YAML for a PR.

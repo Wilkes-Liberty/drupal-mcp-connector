@@ -315,10 +315,10 @@ interface SiteConfig {
   };
   security?: {
     // Omitted / {} → production-strict (DEFAULT_SECURITY_PRESET)
-    preset?: "development" | "content-editor" | "config-editor" | "auditor" | "production-strict" | "write-plane";
+    preset?: "development" | "content-editor" | "config-editor" | "auditor" | "production-strict" | "write-plane" | "source-governed"; // source-governed needs requireGovernance: true
     readOnly?: boolean;
     allowDestructive?: boolean;
-    allowPublish?: boolean;          // default false (true only in the development preset)
+    allowPublish?: boolean;          // default false (true in development; in source-governed, MCP Sentinel then decides)
     allowGraphql?: boolean;          // default false (true only in development); raw GraphQL bypasses entity policy
     allowGraphqlMutations?: boolean; // requires allowGraphql as well
     allowedEntityTypes?: string[] | null;

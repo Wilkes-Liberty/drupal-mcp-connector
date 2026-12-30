@@ -408,7 +408,7 @@ GraphQL Compose exposes per-bundle connection fields (e.g. `nodeArticles { nodes
 | `drupal_site_info` | — | Base URL and all available JSON:API resource types. |
 | `drupal_list_content_types` | — | All content types with machine names and descriptions. |
 | `drupal_list_sites` | — | Sites this principal may address. `sites` is the name list; `targets` names each authoritative site and base URL. |
-| `drupal_governance_status` | — | Per-site source-governance condition. Always probes `GET /drupal-mcp/readiness` (even when this client does not require governance) and surfaces the server's reason. Never reports `ok: true` unless that check ran. |
+| `drupal_governance_status` | — | Per-site source-governance condition. Always probes `GET /drupal-mcp/readiness` (even when this client does not require governance) and surfaces the server's reason. Never reports `ok: true` unless that check ran. It does not report permissions; on the `source-governed` preset a `contentPolicy` note says that MCP Sentinel decides. |
 
 ---
 
@@ -424,7 +424,7 @@ Works with **any** Drupal entity type — paragraphs, commerce products, webform
 | `drupal_entity_get` | `entityType`, `bundle`, `id` | Fetch any entity by UUID. |
 | `drupal_entity_create` | `entityType`, `bundle` | Create any entity with arbitrary attributes and relationships. `returning: "minimal"` for a compact response. |
 | `drupal_entity_update` | `entityType`, `bundle`, `id` | Update any entity. `returning: "minimal"` for a compact response. `status` is strictly opt-in; if a server-side gate flips the published state anyway, the response carries a `_statusChanged` marker instead of a silent success (#171). Paragraph / ERR identifiers are resolved to include `meta.target_revision_id` (#192). Moderated targets run the same PATCH preflight and working-copy targeting as `drupal_update_node`, including on `dryRun` (#166 / #201). When the inventory advertises `open_draft`, a published moderated `paragraphs_library_item` or `block_content` opens and continues through `/mcp-draft` (`If-Match` live or `live:working`, no `mcp_components`). The published pins are re-read exactly. A submitted paragraph matches when the draft pins that same paragraph, in order, at the submitted revision or the later revision Entity Reference Revisions saved for the new host revision. A continuation without submitted relationships compares the forward revision with the pre-write working pins. When `open_draft` is not advertised, a published item with no forward revision uses the canonical draft, and an existing forward draft or an unverifiable revision id is refused before any write. An unmoderated item keeps the ordinary update. A completed 4xx is returned when that re-read matches; a lost response stays uncertain (#420). |
-| `drupal_entity_delete` | `entityType`, `bundle`, `id` | Delete any entity. Requires `allowDestructive: true`. |
+| `drupal_entity_delete` | `entityType`, `bundle`, `id` | Delete any entity. Requires `allowDestructive: true`; on the `source-governed` preset MCP Sentinel decides. |
 | `drupal_security_info` | — | Show active security configuration for a site, including the effective `protectedModules` list. |
 
 ### Paragraphs Example
@@ -536,7 +536,7 @@ without it rather than dispatching a call the server will deny. Requires a
 | `drupal_config_get` | `name` | configRead + `mcp_config_read` | Read one config object (e.g. `system.site`). |
 | `drupal_config_list` | — | configRead + `mcp_config_read` | List config object names; optional `prefix`. |
 | `drupal_config_set` | `name`, `value` | configWrite + `mcp_config` | Set a config value (governed + audited server-side). Refuses `core.extension` unless the operator set `security.allowCoreExtensionChange`; see [Changes to core.extension](security.md#changes-to-coreextension). |
-| `drupal_mcp_whoami` | — | — | Report effective tier, preset, scopes, capabilities, and resolved `target` (`name`, `baseUrl`, `source`) for a site. |
+| `drupal_mcp_whoami` | — | — | Report effective tier, preset, scopes, capabilities, and resolved `target` (`name`, `baseUrl`, `source`) for a site. On the `source-governed` preset a capability that MCP Sentinel decides is `"sentinel"`, not `true`. |
 
 `drupal_config_set` requires the `config-editor` (Developer) tier or
 `security.allowConfigWrite: true`. The typical flow is: set config via

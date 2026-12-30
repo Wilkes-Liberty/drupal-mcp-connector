@@ -223,7 +223,7 @@ The connector currently delivers **124 tools across 28 modules**, **3 MCP resour
 - Canonical entity shape normalized across both backends; `_backend` field identifies the source
 - Capability gating: write/delete requests to read-only backends return a clear refusal
 - Multi-site support with named profiles and per-site authentication
-- Six security presets: `development`, `content-editor`, `config-editor`, `auditor`, `production-strict`, `write-plane`
+- Seven security presets: `development`, `content-editor`, `config-editor`, `auditor`, `production-strict`, `write-plane`, `source-governed`
 - Entity allow/deny lists, per-bundle operation rules, field-level PII redaction
 - `apiTokenEnv` and `requireSecureAuth` options for secrets-from-env and HTTPS enforcement
 - stdio transport (default, local subprocess) and HTTPS transport (multi-client, TLS required, port 3443 default)
@@ -282,7 +282,7 @@ The connector sends an `X-MCP-Client` header on every request purely as a log la
 
 The connector is designed for defense-in-depth: hardening at the connector layer combined with authoritative enforcement at the Drupal layer when MCP Sentinel is installed.
 
-**Connector-side controls** include six named security presets (`development`, `content-editor`, `config-editor`, `auditor`, `production-strict`, `write-plane`) that constrain available operations without requiring per-tool configuration. Entity allow/deny lists restrict which resource types are accessible. Per-bundle operation rules control which CRUD operations are permitted on each content type. Field-level PII redaction strips configured fields from responses before they leave the connector. GraphQL mutation support can be gated independently of read access. Transport options include bind-address restriction, mandatory HTTPS (`requireSecureAuth`), and secrets loaded from environment variables (`apiTokenEnv`) rather than config files.
+**Connector-side controls** include seven named security presets (`development`, `content-editor`, `config-editor`, `auditor`, `production-strict`, `write-plane`, `source-governed`) that constrain available operations without requiring per-tool configuration. Entity allow/deny lists restrict which resource types are accessible. Per-bundle operation rules control which CRUD operations are permitted on each content type. Field-level PII redaction strips configured fields from responses before they leave the connector. GraphQL mutation support can be gated independently of read access. Transport options include bind-address restriction, mandatory HTTPS (`requireSecureAuth`), and secrets loaded from environment variables (`apiTokenEnv`) rather than config files.
 
 **Drupal-side enforcement** — when `drupal/mcp_sentinel` is installed — is the authoritative governance layer. Policy decisions are made based on the authenticated account's Drupal role and OAuth scopes; the connector cannot escalate beyond what the authenticated credential allows. All operations are logged with account attribution.
 

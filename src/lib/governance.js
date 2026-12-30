@@ -21,6 +21,7 @@ import { authHeadersAsync, clientHeaders } from "./config.js";
 import { catalogAwareTimeout } from "./catalog-signal.js";
 import { keepAliveAgentFor } from "./http-agents.js";
 import { DIAGNOSTIC_TOOLS } from "./principal.js";
+import { contentPolicyStatement } from "./security.js";
 import { callerCacheScope } from "./token-exchange.js";
 
 /** Listing wait for readiness verdicts. The probe itself is not aborted. */
@@ -278,12 +279,16 @@ export async function assertSourceGovernance(site) {
  * is off — the server may still refuse governed paths (#208). Never reports
  * `ok: true` without a check.
  *
+ * A `source-governed` site also gets `contentPolicy`, which says that Sentinel
+ * decides. The readiness response carries no permissions, so none are reported.
+ *
  * @param {Array<object>} sites Resolved site configs.
- * @returns {Promise<Array<{site: string, required: boolean, checked: boolean, ok: boolean, reason: string|null, checkedAt: number}>>}
+ * @returns {Promise<Array<{site: string, required: boolean, checked: boolean, ok: boolean, reason: string|null, checkedAt: number, contentPolicy?: object}>>}
  */
 export async function governanceStatus(sites) {
   return Promise.all(sites.map(async (site) => {
     const result = await verifySourceGovernance(site);
+    const contentPolicy = contentPolicyStatement(site);
     return {
       site: site._name,
       required: requiresGovernance(site),
@@ -291,6 +296,7 @@ export async function governanceStatus(sites) {
       ok: result.ok,
       reason: result.reason,
       checkedAt: result.checkedAt,
+      ...(contentPolicy ? { contentPolicy } : {}),
     };
   }));
 }
