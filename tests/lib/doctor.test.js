@@ -212,6 +212,103 @@ describe("doctor gate order", () => {
     expect(readiness.status).not.toBe("pass");
   });
 
+  it("fails when Drupal refuses a content read even if /jsonapi and readiness succeed", async () => {
+    const requested = [];
+    const report = await runDoctor({
+      site: liveSite(),
+      fetch: async (url) => {
+        requested.push(String(url));
+        const path = new URL(String(url)).pathname;
+        if (path === "/jsonapi") {
+          return reply(200, {
+            jsonapi: { version: "1.0" },
+            links: {
+              self: { href: "https://cms.staging.internal/jsonapi" },
+              "node--article": { href: "https://cms.staging.internal/jsonapi/node/article" },
+            },
+          });
+        }
+        if (path === "/jsonapi/node/article") {
+          return reply(403, { errors: [{ status: "403", detail: "MCP access is denied." }] });
+        }
+        if (path === "/drupal-mcp/readiness") {
+          return reply(200, { contract_ready: true });
+        }
+        throw new Error(`unexpected fetch ${url}`);
+      },
+    });
+    expect(requested.some((url) => new URL(url).pathname === "/jsonapi/node/article")).toBe(true);
+    expect(report.ok).toBe(false);
+    expect(report.primaryFailure.id).toBe("allowlist");
+    expect(report.primaryFailure.detail).toMatch(/403/);
+    expect(report.primaryFailure.detail).toMatch(/refus/i);
+    expect(report.primaryFailure.nextFix).toMatch(/token type/i);
+    expect(report.primaryFailure.nextFix).toMatch(/client_credentials/);
+    expect(report.checks.find((c) => c.id === "auth").status).toBe("pass");
+    expect(report.checks.find((c) => c.id === "readiness").status).toBe("pass");
+  });
+
+  it("passes a healthy site that serves a small content read", async () => {
+    const requested = [];
+    const report = await runDoctor({
+      site: liveSite(),
+      fetch: async (url) => {
+        requested.push(String(url));
+        const path = new URL(String(url)).pathname;
+        if (path === "/jsonapi") {
+          return reply(200, {
+            jsonapi: { version: "1.0" },
+            links: {
+              "node--article": { href: "https://cms.staging.internal/jsonapi/node/article" },
+            },
+          });
+        }
+        if (path === "/jsonapi/node/article") {
+          return reply(200, { data: [{ type: "node--article", id: "n1" }] });
+        }
+        if (path === "/drupal-mcp/readiness") {
+          return reply(200, { contract_ready: true });
+        }
+        throw new Error(`unexpected fetch ${url}`);
+      },
+    });
+    expect(requested.some((url) => new URL(url).pathname === "/jsonapi/node/article")).toBe(true);
+    expect(report.ok).toBe(true);
+    expect(report.primaryFailure).toBeNull();
+    expect(report.checks.find((c) => c.id === "allowlist").status).toBe("pass");
+  });
+
+  it("does not treat an empty content collection as a refusal", async () => {
+    const requested = [];
+    const report = await runDoctor({
+      site: liveSite(),
+      fetch: async (url) => {
+        requested.push(String(url));
+        const path = new URL(String(url)).pathname;
+        if (path === "/jsonapi") {
+          return reply(200, {
+            jsonapi: { version: "1.0" },
+            links: {
+              "node--article": { href: "https://cms.staging.internal/jsonapi/node/article" },
+            },
+          });
+        }
+        if (path === "/jsonapi/node/article") {
+          return reply(200, { data: [] });
+        }
+        if (path === "/drupal-mcp/readiness") {
+          return reply(200, { contract_ready: true });
+        }
+        throw new Error(`unexpected fetch ${url}`);
+      },
+    });
+    expect(requested.some((url) => new URL(url).pathname === "/jsonapi/node/article")).toBe(true);
+    expect(report.ok).toBe(true);
+    expect(report.primaryFailure).toBeNull();
+    expect(report.checks.find((c) => c.id === "allowlist").status).toBe("pass");
+    expect(formatDoctorReport(report)).not.toMatch(/refus/i);
+  });
+
   it("never leaks secrets into the report or human text", async () => {
     const report = await runDoctor({
       site: liveSite(),

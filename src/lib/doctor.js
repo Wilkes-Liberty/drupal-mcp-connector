@@ -270,6 +270,7 @@ export async function runDoctor(options = {}) {
   const checks = [];
   let readinessProbe = null;
   let authHeaders = {};
+  let jsonapiIndex = null;
   const host = site.baseUrl || "";
 
   if (!host) {
@@ -361,6 +362,7 @@ export async function runDoctor(options = {}) {
         ...clientHeaders(),
         ...authHeaders,
       });
+      jsonapiIndex = authed;
       if (authed.unreachable) {
         checks.push(check(
           "auth",
@@ -462,13 +464,32 @@ export async function runDoctor(options = {}) {
     const allowed = summary.allowedEntityTypes === "all"
       ? "all non-denied types"
       : `allowed: ${[].concat(summary.allowedEntityTypes).join(", ")}`;
-    checks.push(check(
-      "allowlist",
-      "Entity allowlist permits a content read",
-      PASS,
-      `Preset ${summary.preset}; ${allowed}. Sensitive types stay denied.` +
-        (contentPolicyStatement(site) ? " MCP Sentinel decides what is permitted on the rest." : ""),
-    ));
+    const presetDetail = `Preset ${summary.preset}; ${allowed}. Sensitive types stay denied.` +
+      (contentPolicyStatement(site) ? " MCP Sentinel decides what is permitted on the rest." : "");
+    const liveRead = await probeLiveContentRead({
+      fetchImpl,
+      host,
+      site,
+      authHeaders,
+      authStatus,
+      jsonapiIndex,
+    });
+    if (liveRead?.status === FAIL) {
+      checks.push(check(
+        "allowlist",
+        "Entity allowlist permits a content read",
+        FAIL,
+        liveRead.detail,
+        liveRead.nextFix,
+      ));
+    } else {
+      checks.push(check(
+        "allowlist",
+        "Entity allowlist permits a content read",
+        PASS,
+        liveRead?.detail ? `${presetDetail} ${liveRead.detail}` : presetDetail,
+      ));
+    }
   }
 
   if (!reachOk) {
@@ -595,6 +616,94 @@ export async function runDoctor(options = {}) {
       "(drupal_list_nodes with status:false) or dryRun unpublished create. See README Two-minute happy path.",
   };
   return scrubSecrets(report, secrets);
+}
+
+/**
+ * First node bundle advertised on the JSON:API index, if any.
+ * Uses the link key (`node--article`) so doctor never follows a foreign href.
+ * @param {object|null} body
+ * @returns {string|null}
+ */
+function nodeBundleFromIndex(body) {
+  const links = body?.links;
+  if (!links || typeof links !== "object") return null;
+  for (const key of Object.keys(links)) {
+    if (key.startsWith("node--") && key.length > "node--".length) {
+      return key.slice("node--".length);
+    }
+  }
+  return null;
+}
+
+/**
+ * One small authenticated content collection read.
+ * Empty 200 is not a refusal. 401/403 is.
+ * @param {object} options
+ * @returns {Promise<{status: "pass"|"fail", detail: string, nextFix: string|null}|null>}
+ */
+async function probeLiveContentRead({
+  fetchImpl,
+  host,
+  site,
+  authHeaders,
+  authStatus,
+  jsonapiIndex,
+}) {
+  if (!host || authStatus !== PASS || isTokenExchangeSite(site)) return null;
+  const bundle = nodeBundleFromIndex(jsonapiIndex?.body);
+  if (!bundle) {
+    return {
+      status: PASS,
+      detail: "JSON:API index advertised no node collection, so no content read was refused.",
+      nextFix: null,
+    };
+  }
+  let headers = authHeaders;
+  try {
+    if (!headers || !Object.keys(headers).length) {
+      headers = await authHeadersAsync(site);
+    }
+  } catch {
+    headers = {};
+  }
+  const content = await probe(
+    fetchImpl,
+    `${host}/jsonapi/node/${encodeURIComponent(bundle)}?page[limit]=1`,
+    {
+      Accept: "application/vnd.api+json",
+      ...clientHeaders(),
+      ...headers,
+    },
+  );
+  if (content.unreachable) {
+    return {
+      status: FAIL,
+      detail: `Authenticated content read of node/${bundle} did not complete.`,
+      nextFix: "The JSON:API index responded, but the content collection request failed. Recheck Drupal, TLS, and that JSON:API serves node collections.",
+    };
+  }
+  if (content.status === 401 || content.status === 403) {
+    return {
+      status: FAIL,
+      detail: `Drupal refused a content read of node/${bundle} with HTTP ${content.status}.`,
+      nextFix: "A likely cause is the token type: a Drupal-issued client_credentials token can be accepted on /jsonapi and readiness while content requests are refused. Confirm the site accepts this credential type, or configure the externally issued token the site requires.",
+    };
+  }
+  if (content.status >= 200 && content.status < 300) {
+    const rows = Array.isArray(content.body?.data) ? content.body.data.length : 0;
+    return {
+      status: PASS,
+      detail: rows === 0
+        ? `Content read of node/${bundle} returned HTTP ${content.status} with no readable items.`
+        : `Content read of node/${bundle} returned HTTP ${content.status}.`,
+      nextFix: null,
+    };
+  }
+  return {
+    status: FAIL,
+    detail: `Content read of node/${bundle} returned HTTP ${content.status}.`,
+    nextFix: "Confirm JSON:API can list that node collection with the configured credential, then re-run doctor.",
+  };
 }
 
 /**
