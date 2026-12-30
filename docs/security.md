@@ -202,6 +202,55 @@ This preset mirrors the server-side governance profile so the connector and the 
 
 Good for: an OAuth2 client-credentials agent writing content through the JSON:API write plane.
 
+### `source-governed`
+```json
+{
+  "requireGovernance": true,
+  "security": { "preset": "source-governed" }
+}
+```
+For sites where MCP Sentinel decides content policy. The connector sends content
+reads, creates, updates, deletes and publishes on, and Sentinel permits or refuses
+each one. There is no entity allowlist and there are no per-type rules to keep in
+step with the Sentinel profile.
+
+**Requires `requireGovernance: true`.** That key makes the connector confirm that
+Sentinel is enforcing before every governed call. Without it the config does not
+load. Code that resolves the preset another way gets `production-strict`, and
+only keys that narrow access still apply.
+
+The connector keeps the limits that are not content policy:
+
+- **Denied types.** The denylist above, plus `user_role`, `oauth2_scope`,
+  `oauth2_token_type`, `oauth2_device_code`, `openid_connect_client`,
+  `key_config_override`, `next_site`, `search_api_server`, `tmgmt_translator`,
+  `mcp_approval_request`, `mcp_admin_grant` and `mcp_prompt_config`. These hold
+  credentials, grant access, or are Sentinel's own controls. The list cannot name
+  every contributed module's types. Deny others in the Sentinel profile, or add
+  them to `deniedEntityTypes`.
+- **Raw GraphQL and config writes** stay off. Config reads need the
+  `mcp_config_read` scope and Sentinel's config policy, as on `content-editor`.
+- **Module uninstall** is always refused. Drush runs over SSH, where Sentinel's
+  entity policy does not apply. The other Drush tools behave as on `content-editor`.
+- **Credential fields** `pass`, `field_api_key` and `field_token` are redacted.
+  Personal data such as `mail` is content policy: set it in Sentinel's
+  `redacted_fields`, or add it to `globalRedactedFields`.
+- **OAuth scopes** gate writes as on every other preset.
+
+Creates that do not state a status stay unpublished where the connector already
+defaults them (nodes, media, `paragraphs_library_item`). An omitted status is not
+a request to publish. If Drupal refuses `status: true` because the content is
+moderated, the connector returns that refusal; it does not save a draft instead.
+
+`drupal_mcp_whoami` reports `"sentinel"` for a capability that Sentinel decides, and
+`drupal_governance_status` adds a `contentPolicy` note. Neither can say in advance
+whether Sentinel will permit an operation.
+
+`webform_submission`, `profile` and similar types are content here, so review what the
+Sentinel profile permits for them before you use this preset.
+
+Good for: a site with a maintained Sentinel policy profile.
+
 ---
 
 ## Overriding Preset Defaults
@@ -215,6 +264,11 @@ Any key specified alongside a preset overrides it:
   "globalRedactedFields": ["pass", "mail", "field_ssn", "field_tax_id", "field_dob"]
 }
 ```
+
+An explicit key can also widen a preset, so review it as you would a preset change.
+`source-governed` follows the same rule (`"allowGraphql": true` turns raw GraphQL on)
+with two exceptions: `deniedEntityTypes` adds to its denylist instead of replacing it,
+and `allowDestructive: true` does not permit a module uninstall.
 
 ---
 

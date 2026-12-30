@@ -12,6 +12,7 @@ import { getRequestIdentity } from "../principal.js";
 import { validateUuid, validateMachineName } from "../validate.js";
 import { parseFieldConfigObject } from "../field-definition.js";
 import { httpStatusOf } from "../error-status.js";
+import { contentPolicyStatement } from "../security.js";
 import { Backend } from "./backend-interface.js";
 import {
   makeCanonicalEntity,
@@ -571,6 +572,10 @@ export class JsonApiBackend extends Backend {
    * guarantee). Callers that need a specific state pass `moderation_state`
    * explicitly, in which case `status` is absent and no retry occurs.
    *
+   * On a `source-governed` site a `status: true` is a publish request the
+   * connector forwards, so it is not dropped: a retry would store a draft and
+   * report success. The refusal is returned with the way to ask again (#616).
+   *
    * @param {string} path JSON:API resource path.
    * @param {"POST"|"PATCH"} method HTTP method.
    * @param {(attrs: object) => object} buildPayload Builds the request body from an attribute map.
@@ -588,6 +593,14 @@ export class JsonApiBackend extends Backend {
       return await send(attributes);
     } catch (err) {
       if (!isModeratedStatusError(err) || !("status" in attributes)) throw err;
+      if (attributes.status === true && contentPolicyStatement(this.site)) {
+        const refusal = new Error(
+          `${err.message} Nothing was written. This content is moderated: to publish it, ` +
+          "pass the target moderation state instead of status: true.",
+        );
+        refusal.status = httpStatusOf(err);
+        throw refusal;
+      }
       const withoutStatus = { ...attributes };
       delete withoutStatus.status;
       return send(withoutStatus);

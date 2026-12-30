@@ -23,7 +23,7 @@ import { siteGrantConfigFindings } from "./grant-row.js";
 import { resolveInboundAuthConfig, resolveInboundAuthMode } from "./http-auth.js";
 import { httpStatusOf } from "./error-status.js";
 import { advertisedServerToolNames, serverToolCandidates, SERVER_TOOL_IDS } from "./server-tools.js";
-import { getConfiguredScopes } from "./security.js";
+import { getConfiguredScopes, sourceGovernedPresetProblem } from "./security.js";
 import { isTokenExchangeSite } from "./token-exchange.js";
 
 /** Check outcome vocabulary.
@@ -390,6 +390,8 @@ export function verifyStatic(config, { source = "config", now = () => new Date()
       if (preset === "development" && !isLoopback(site?.baseUrl)) {
         return [named(name, "the \"development\" preset allows every operation and is for loopback targets only.")];
       }
+      const presetProblem = sourceGovernedPresetProblem(site);
+      if (presetProblem) return [named(name, presetProblem)];
       return [];
     }),
     { skipped: nothingToCheck },

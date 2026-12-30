@@ -436,6 +436,8 @@ function siteAllowsTool(site, toolName) {
   // Generic entity writes self-gate in-handler, so inferOperation leaves them
   // as "read". isWriteLikeTool covers those names plus prefix write/delete.
   if (isWriteLikeTool(toolName) && sec.readOnly) return false;
+  // Refused in the handler too: Drush does not go through Sentinel (#616).
+  if (toolName === "drupal_drush_module_disable" && sec.sourceGoverned) return false;
   const op = inferOperation(toolName);
   if ((op === "delete" || toolName === "drupal_entity_delete") && !sec.allowDestructive) {
     return false;

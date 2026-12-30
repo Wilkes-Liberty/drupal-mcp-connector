@@ -16,7 +16,7 @@ import {
   CLIENT_VERSION,
   getSiteConfig,
 } from "./config.js";
-import { resolveSecurityConfig, getSecuritySummary } from "./security.js";
+import { resolveSecurityConfig, getSecuritySummary, contentPolicyStatement, sourceGovernedPresetProblem } from "./security.js";
 import { isTokenExchangeSite } from "./token-exchange.js";
 import { detectVersionSkew, extractReportedVersions, versionSkewCheck } from "./version-skew.js";
 import { formatTransportPresetHelp, isReservedDocumentationHost, isTailscaleMagicDnsHost } from "./transports.js";
@@ -425,6 +425,14 @@ export async function runDoctor(options = {}) {
   const sec = host ? resolveSecurityConfig(site) : null;
   if (!sec) {
     checks.push(check("allowlist", "Entity allowlist permits a content read", SKIPPED, "Skipped — no site config to inspect."));
+  } else if (sourceGovernedPresetProblem(site)) {
+    checks.push(check(
+      "allowlist",
+      "Entity allowlist permits a content read",
+      FAIL,
+      sourceGovernedPresetProblem(site),
+      "Set \"requireGovernance\": true on the site. With flags, drop --no-require-governance.",
+    ));
   } else if (Array.isArray(sec.allowedEntityTypes) && sec.allowedEntityTypes.length === 0) {
     checks.push(check(
       "allowlist",
@@ -458,7 +466,8 @@ export async function runDoctor(options = {}) {
       "allowlist",
       "Entity allowlist permits a content read",
       PASS,
-      `Preset ${summary.preset}; ${allowed}. Sensitive types stay denied.`,
+      `Preset ${summary.preset}; ${allowed}. Sensitive types stay denied.` +
+        (contentPolicyStatement(site) ? " MCP Sentinel decides what is permitted on the rest." : ""),
     ));
   }
 
