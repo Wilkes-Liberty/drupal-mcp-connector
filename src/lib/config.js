@@ -243,20 +243,23 @@ export function loadConfig() {
   // An explicit MCP_CONFIG_FILE must load; it never falls back to env vars.
   // Otherwise config/config.json takes priority and env vars are the
   // single-site fallback.
+  let config;
   const explicitPath = process.env.MCP_CONFIG_FILE;
   if (explicitPath) {
     // eslint-disable-next-line security/detect-non-literal-fs-filename -- MCP_CONFIG_FILE is operator-set process environment, not request input
-    _config = JSON.parse(readFileSync(resolve(process.cwd(), explicitPath), "utf8"));
+    config = JSON.parse(readFileSync(resolve(process.cwd(), explicitPath), "utf8"));
   } else {
     try {
       const configPath = resolve(process.cwd(), "config", "config.json");
-      _config = JSON.parse(readFileSync(configPath, "utf8"));
+      config = JSON.parse(readFileSync(configPath, "utf8"));
     } catch {
-      _config = configFromEnvironment(process.env);
+      config = configFromEnvironment(process.env);
     }
   }
 
-  validateConfig(_config);
+  // Keep the config only once it is valid, so every later call fails too.
+  validateConfig(config);
+  _config = config;
   return _config;
 }
 

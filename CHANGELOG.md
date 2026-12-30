@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- `loadConfig()` keeps a config only after it passes validation. Before, a second call returned a config that the first call had refused (#622).
+
 ## [5.14.0] - 2026-12-29
 
 ### Changed

@@ -3,7 +3,7 @@
  * A 2026 sibling that listens must not shorten another 2026 client's first list.
  */
 import { createServer } from "node:http";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { toNodeHandler } from "@modelcontextprotocol/node";
@@ -25,6 +25,10 @@ import {
 
 const closers = [];
 const tokens = [];
+
+// The listing path reads the connector config, which must be valid to load.
+beforeAll(() => vi.stubEnv("DRUPAL_BASE_URL", "http://localhost"));
+afterAll(() => vi.unstubAllEnvs());
 
 afterEach(async () => {
   while (closers.length) await closers.pop()();
