@@ -228,14 +228,20 @@ The connector keeps the limits that are not content policy:
   credentials, grant access, or are Sentinel's own controls. The list cannot name
   every contributed module's types. Deny others in the Sentinel profile, or add
   them to `deniedEntityTypes`.
-- **Raw GraphQL and config writes** stay off. Config reads need the
-  `mcp_config_read` scope and Sentinel's config policy, as on `content-editor`.
+- **Raw GraphQL** stays off.
+- **`core.extension`** cannot be written, as on every other preset.
 - **Module uninstall** is always refused. Drush runs over SSH, where Sentinel's
   entity policy does not apply. The other Drush tools behave as on `content-editor`.
 - **Credential fields** `pass`, `field_api_key` and `field_token` are redacted.
   Personal data such as `mail` is content policy: set it in Sentinel's
   `redacted_fields`, or add it to `globalRedactedFields`.
 - **OAuth scopes** gate writes as on every other preset.
+
+Config reads and writes through `drupal_config_get`, `drupal_config_list` and
+`drupal_config_set` are sent on too. Reads need the `mcp_config_read` scope and
+writes need `mcp_config`; without the scope the connector refuses. Sentinel then
+applies the profile's config permissions and denied config names. To keep config
+writes off for a site whatever its scopes, add `"allowConfigWrite": false`.
 
 Creates that do not state a status stay unpublished where the connector already
 defaults them (nodes, media, `paragraphs_library_item`). An omitted status is not

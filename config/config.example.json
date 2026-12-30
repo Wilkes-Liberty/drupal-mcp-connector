@@ -179,7 +179,7 @@
     "auditor":           "Read-only. Sensitive types denied. PII redacted. Config read-only.",
     "production-strict": "Read-only. No user entities. Broad PII redaction. No config access.",
     "write-plane":       "Governed writes (no delete/mutations) on the content set (node, taxonomy_term, media + structural content entities). Denies user + secrets/governance types. Redacts pass/mail. Config read-only.",
-    "source-governed":   "MCP Sentinel on the site decides content policy: creates, updates, deletes and publishes are sent on. Requires \"requireGovernance\": true on the site, or the config does not load. Account, credential and governance types, raw GraphQL, config writes and module uninstalls stay refused."
+    "source-governed":   "MCP Sentinel on the site decides content policy: creates, updates, deletes, publishes and config writes are sent on. Requires \"requireGovernance\": true on the site, or the config does not load. Account, credential and governance types, raw GraphQL and module uninstalls stay refused."
   },
 
   "_server_tools": {

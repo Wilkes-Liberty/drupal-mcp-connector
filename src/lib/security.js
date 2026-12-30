@@ -25,7 +25,7 @@ import { grantedScopesSatisfy } from "./scope-satisfaction.js";
  *   "preset": "write-plane"        Governed writes (no delete/mutations) on the content set
  *                                  (node, term, media + structural content entities).
  *   "preset": "source-governed"    MCP Sentinel on the site decides content policy: creates, updates,
- *                                  deletes and publishes are sent on. The connector keeps its own
+ *                                  deletes, publishes and config writes are sent on. The connector keeps its own
  *                                  technical limits. Needs "requireGovernance": true on the site;
  *                                  without it the config does not load.
  *
@@ -294,7 +294,7 @@ const PRESETS = {
     allowGraphql: false,              // raw GraphQL skips the denylist and redaction (#142)
     allowGraphqlMutations: false,
     allowConfigRead: true,            // still needs mcp_config_read; Sentinel decides per object
-    allowConfigWrite: false,
+    allowConfigWrite: true,           // still needs mcp_config; Sentinel decides per object (#619)
     allowedEntityTypes: null,
     deniedEntityTypes: [...SOURCE_GOVERNED_DENY],
     entityRules: {},

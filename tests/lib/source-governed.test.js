@@ -10,7 +10,8 @@
  *  2. Sentinel is not ready or not reachable and a write goes out anyway.
  *  3. A secret, account or governance type becomes reachable because there is
  *     no allowlist, or because the operator added a denylist entry.
- *  4. Raw GraphQL or a config write becomes reachable.
+ *  4. Raw GraphQL becomes reachable, or a config write goes out without the
+ *     mcp_config scope, to core.extension, or past an explicit opt-out.
  *  5. A caller without mcp_write writes.
  *  6. allowDestructive / allowPublish expose something that is not content.
  *  7. A create that says nothing about publication goes live.
@@ -275,13 +276,12 @@ describe("technical limits that stay", () => {
     expect(sent()).toEqual([]);
   });
 
-  it("refuses raw GraphQL, config writes and account tools", async () => {
+  it("refuses raw GraphQL and account tools", async () => {
     network({ drupal: store });
     for (const [tool, args] of [
       ["drupal_graphql", { query: "{ __typename }" }],
       ["drupal_graphql", { query: "mutation { x }" }],
       ["drupal_graphql_introspect", {}],
-      ["drupal_config_set", { name: "system.site", value: { name: "x" } }],
       ["drupal_create_user", { name: "a", mail: "a@example.test" }],
       ["drupal_update_user", { id: UUID, roles: [UUID] }],
       ["drupal_block_user", { id: UUID }],
@@ -329,7 +329,7 @@ describe("technical limits that stay", () => {
 });
 
 describe("what the preset exposes and reports", () => {
-  it("adds only the four content delete tools to what content-editor lists", () => {
+  it("adds only config_set and the four content delete tools to what content-editor lists", () => {
     const identity = {
       sub: "u", clientId: "c", sites: ["s"],
       scopes: ["mcp_read", "mcp_write", "mcp_config", "mcp_config_read", "mcp_admin"],
@@ -340,7 +340,7 @@ describe("what the preset exposes and reports", () => {
     const before = new Set(listed("content-editor"));
     const after = listed("source-governed");
     expect(after.filter((name) => !before.has(name)).sort()).toEqual([
-      "drupal_delete_media", "drupal_delete_node", "drupal_delete_taxonomy_term", "drupal_entity_delete",
+      "drupal_config_set", "drupal_delete_media", "drupal_delete_node", "drupal_delete_taxonomy_term", "drupal_entity_delete",
     ]);
     expect([...before].filter((name) => !after.includes(name))).toEqual([]);
   });

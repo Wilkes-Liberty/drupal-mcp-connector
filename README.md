@@ -180,7 +180,7 @@ set `"preset": "development"` explicitly.
 | `auditor` | Read-only; secrets/governance/account types denied; user PII redacted when user is allowed |
 | `production-strict` | Read-only; same sensitive denylist as auditor; broad PII field redaction (**default**) |
 | `write-plane` | Create/update content set for agents; no deletes; no GraphQL; publish off by default |
-| `source-governed` | MCP Sentinel decides content policy, including deletes and publishing; the connector keeps its technical limits. Requires `requireGovernance: true` |
+| `source-governed` | MCP Sentinel decides content policy, including deletes, publishing and config writes; the connector keeps its technical limits. Requires `requireGovernance: true` |
 
 Additional connector-side gates (2.1+ / 2.2+):
 

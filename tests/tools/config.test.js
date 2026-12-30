@@ -7,6 +7,10 @@ const SITES = {
   dev:   { _name: "dev",   oauth: { scopes: ["mcp_read", "mcp_write", "mcp_config", "mcp_config_read"] }, serverTools: { url: "/mcp" }, security: { preset: "config-editor" } },
   admin: { _name: "admin", oauth: { scopes: ["mcp_read", "mcp_write", "mcp_config", "mcp_config_read", "mcp_admin"] }, serverTools: { url: "/mcp" }, security: { preset: "development" } },
   auditor: { _name: "auditor", oauth: { scopes: ["mcp_config_read"] }, serverTools: { url: "/mcp" }, security: { preset: "auditor" } },
+  governedDev: { _name: "governedDev", requireGovernance: true, oauth: { scopes: ["mcp_read", "mcp_write", "mcp_config"] }, serverTools: { url: "/mcp" }, security: { preset: "source-governed" } },
+  governedContent: { _name: "governedContent", requireGovernance: true, oauth: { scopes: ["mcp_read", "mcp_write", "mcp_config_read"] }, serverTools: { url: "/mcp" }, security: { preset: "source-governed" } },
+  governedOptOut: { _name: "governedOptOut", requireGovernance: true, oauth: { scopes: ["mcp_config"] }, serverTools: { url: "/mcp" }, security: { preset: "source-governed", allowConfigWrite: false } },
+  ungoverned: { _name: "ungoverned", oauth: { scopes: ["mcp_config"] }, serverTools: { url: "/mcp" }, security: { preset: "source-governed", allowConfigWrite: true } },
   configWriter: { _name: "configWriter", oauth: { scopes: ["mcp_config"] }, serverTools: { url: "/mcp" }, security: { preset: "config-editor" } },
 };
 
@@ -46,6 +50,23 @@ describe("config tools — governed via server-tool bridge", () => {
     } finally {
       delete SITES.dev.serverTools.bindings;
     }
+  });
+
+  it("source-governed sends a config write on, and Sentinel's refusal reaches the caller (#619)", async () => {
+    callServerTool.mockRejectedValue(new SecurityError("MCP access is denied."));
+    await expect(handlers.drupal_config_set({ site: "governedDev", name: "system.site", value: { name: "X" } }))
+      .rejects.toThrow("MCP access is denied.");
+    expect(callServerTool).toHaveBeenCalledWith(SITES.governedDev, "configSet", { name: "system.site", data: { name: "X" } });
+  });
+
+  it.each([
+    ["the token has no mcp_config scope", "governedContent", "system.site", /mcp_config/],
+    ["the site opts out", "governedOptOut", "system.site", /Config writes are disabled/],
+    ["the site does not require governance", "ungoverned", "system.site", /read-?only|disabled/i],
+    ["the write targets core.extension", "governedDev", "core.extension", /core\.extension/],
+  ])("source-governed sends no config write when %s (#619)", async (_why, site, name, message) => {
+    await expect(handlers.drupal_config_set({ site, name, value: { name: "X" } })).rejects.toThrow(message);
+    expect(callServerTool).not.toHaveBeenCalled();
   });
 
   it("config_get on a config tier (mcp_config) calls the server tool", async () => {
