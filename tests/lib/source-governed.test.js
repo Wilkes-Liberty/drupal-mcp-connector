@@ -131,11 +131,10 @@ describe("without requireGovernance", () => {
     try {
       const fresh = await import("../../src/lib/config.js");
       expect(() => fresh.loadConfig()).toThrow(/site "bad".*"requireGovernance": true/);
-      // loadConfig() keeps the parsed config, so a caller that swallowed the
-      // error can still reach the site. It must be read-only.
-      const site = fresh.getSiteConfig("bad");
-      const { resolveSecurityConfig: resolve } = await import("../../src/lib/security.js");
-      expect(resolve(site)).toMatchObject({ readOnly: true, allowDestructive: false, allowPublish: false });
+      // A caller that swallowed the error must not reach the site afterwards.
+      expect(() => fresh.loadConfig()).toThrow(/site "bad".*"requireGovernance": true/);
+      expect(() => fresh.getSiteConfig("bad")).toThrow(/site "bad".*"requireGovernance": true/);
+      expect(() => fresh.listSiteNames()).toThrow(/site "bad".*"requireGovernance": true/);
     } finally {
       vi.stubEnv("MCP_CONFIG_FILE", join(dir, "governed.json"));
       vi.resetModules();
