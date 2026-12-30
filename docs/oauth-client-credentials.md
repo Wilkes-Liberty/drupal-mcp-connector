@@ -233,6 +233,11 @@ connector's `security.preset` is a complementary client-side restriction; a
 server-side governance module (e.g. [MCP Sentinel](integration-contract.md))
 remains the authoritative policy.
 
+Each process start mints a `client_credentials` token for the default site
+when that site's catalog is warmed. Other configured sites mint a token when
+`tools/list` or a tool call first needs them. A long-lived connector (HTTPS
+transport) reuses the in-memory token until 60 seconds before expiry.
+
 ---
 
 ## 8. Troubleshooting

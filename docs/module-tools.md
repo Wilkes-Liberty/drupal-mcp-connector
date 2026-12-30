@@ -185,8 +185,10 @@ listing uses a cached governance verdict when one is fresh; otherwise it
 races that 4s deadline and omits the site if readiness does not resolve in
 time (the probe keeps running).
 
-Catalogs are warmed at process start and on MCP initialize without blocking
-listen. A success TTL (default 10 minutes; `catalogDiscovery.cacheTtlMs` /
+The default site catalog is warmed at process start and on MCP initialize
+without blocking listen. Other sites warm on `tools/list` or the first tool
+call that needs them, so a process start mints an OAuth token only for the
+default site. A success TTL (default 10 minutes; `catalogDiscovery.cacheTtlMs` /
 `MCP_CATALOG_CACHE_TTL_MS`) serves the last good snapshot immediately and
 refreshes in the background (stale-while-revalidate). Failed walks use a
 short negative TTL (default 5 seconds; `catalogDiscovery.negativeTtlMs` /

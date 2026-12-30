@@ -399,8 +399,9 @@ returns built-ins plus ready snapshots, then `list_changed`; an unnotified
 client waits for the in-flight chain (default 20 seconds). The whole listing
 is hard-capped at 25 seconds. Order on each site: governance → `tools/list`
 → `onTools`; prompt hops start after governance. A site that is not ready,
-errors, or fails governance is omitted. Catalogs warm at process start and
-on MCP initialize. See
+errors, or fails governance is omitted. The default site catalog warms at
+process start and on MCP initialize; other sites warm when `tools/list` or a
+tool call needs them. See
 [module-tools.md](module-tools.md#catalog-listing-dev-1019).
 
 `drupal_config_set` requires the `config-editor` (Developer) tier (or
