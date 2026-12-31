@@ -85,7 +85,7 @@ function failOpenInboundAuthMode({
  * @returns {Array<object>}
  */
 function fallThroughGrantedSites(identity, siteList, grantTable) {
-  if (identity == null || identity.localOperator === true) return [...siteList];
+  if (identity === undefined || identity === null || identity.localOperator === true) return [...siteList];
   const names = siteList.map((site) => site._name);
   const known = new Set(names);
   let allowed;

@@ -27,7 +27,7 @@ vi.mock("../../src/lib/config.js", async (orig) => {
     listSiteNames: vi.fn(() => ["gov", "open", "prod-admin"]),
     getSiteConfig: vi.fn((name) => {
       if (name === "prod-admin") {
-        throw new Error('Site "prod-admin": requireSecureAuth is set but no Bearer apiToken or OAuth2 client credentials are configured');
+        throw new Error("Site \"prod-admin\": requireSecureAuth is set but no Bearer apiToken or OAuth2 client credentials are configured");
       }
       if (name === "gov" || name === "gov-ro") {
         return {
@@ -686,7 +686,7 @@ describe("dispatch principal freeze and cancel", () => {
   beforeEach(() => {
     vi.mocked(getSiteConfig).mockImplementation((name) => {
       if (name === "prod-admin") {
-        throw new Error('Site "prod-admin": requireSecureAuth is set but no Bearer apiToken or OAuth2 client credentials are configured');
+        throw new Error("Site \"prod-admin\": requireSecureAuth is set but no Bearer apiToken or OAuth2 client credentials are configured");
       }
       if (name === "gov" || name === "gov-ro") {
         return {

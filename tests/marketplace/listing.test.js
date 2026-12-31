@@ -31,7 +31,7 @@ describe("Cursor plugin scaffold (DEV-751 Brief A)", () => {
 
   it("has a kebab-case Cursor manifest with MIT metadata and no remote url", () => {
     expect(plugin.name).toBe("drupal-mcp-connector");
-    expect(plugin.name).toMatch(/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/);
+    expect(plugin.name).toMatch(/^[a-z0-9]$|^[a-z0-9][a-z0-9.-]*[a-z0-9]$/);
     expect(plugin.version).toBe(pkg.version);
     expect(plugin.license).toBe("MIT");
     expect(plugin.homepage).toMatch(/github\.com\/Wilkes-Liberty\/drupal-mcp-connector/);

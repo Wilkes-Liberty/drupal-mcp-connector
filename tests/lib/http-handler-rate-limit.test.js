@@ -54,7 +54,7 @@ function mcpReq({
 
 function handler(overrides = {}) {
   return createMcpRequestHandler({
-      allowedHosts: ["mcp.example"],
+    allowedHosts: ["mcp.example"],
     modernHandler: vi.fn(async (_req, res) => res.writeHead(200).end("tools:drupal_list_nodes")),
     legacyHandler: vi.fn(async (_req, res) => res.writeHead(200).end("legacy")),
     toWebRequestFn: async () => new Request("http://127.0.0.1/mcp", { method: "POST" }),
@@ -64,6 +64,7 @@ function handler(overrides = {}) {
 }
 
 function identityFor(token) {
+  // eslint-disable-next-line security/detect-possible-timing-attacks -- fixture principal names, not a secret compare
   if (token === "alice") {
     return {
       iss: "https://idp.example/realms/agents",
@@ -72,6 +73,7 @@ function identityFor(token) {
       clientId: "client-a",
     };
   }
+  // eslint-disable-next-line security/detect-possible-timing-attacks -- fixture principal names, not a secret compare
   if (token === "bob") {
     return {
       iss: "https://idp.example/realms/agents",

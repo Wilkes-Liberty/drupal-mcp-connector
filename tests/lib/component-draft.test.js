@@ -111,8 +111,8 @@ describe("writeComponentDraft", () => {
     const draftCalls = b.rawQuery.mock.calls.map(([call]) => call).filter((c) => c.path.endsWith("/mcp-draft"));
     expect(draftCalls).toHaveLength(2);
     const [preflight, write] = draftCalls;
-    expect(preflight.options.headers).toMatchObject({ "If-Match": '"10"', "X-MCP-Draft-Preflight": "1", "X-MCP-Draft-Langcode": "en" });
-    expect(write.options.headers).toMatchObject({ "If-Match": '"10"', "X-MCP-Draft-Preflight": "0" });
+    expect(preflight.options.headers).toMatchObject({ "If-Match": "\"10\"", "X-MCP-Draft-Preflight": "1", "X-MCP-Draft-Langcode": "en" });
+    expect(write.options.headers).toMatchObject({ "If-Match": "\"10\"", "X-MCP-Draft-Preflight": "0" });
     const body = JSON.parse(write.options.body);
     expect(body.data).toMatchObject({ type: "node--page", id: "node-uuid", attributes: args.attributes });
     expect(body.meta.mcp_components).toEqual(normalizeComponents(args.components));
@@ -139,7 +139,7 @@ describe("writeComponentDraft", () => {
     });
     await writeComponentDraft(b, args);
     const write = b.rawQuery.mock.calls.map(([c]) => c).filter((c) => c.path.endsWith("/mcp-draft"))[1];
-    expect(write.options.headers["If-Match"]).toBe('"10:11"');
+    expect(write.options.headers["If-Match"]).toBe("\"10:11\"");
   });
 
   it("measures a continued draft against the working copy's earlier pins", async () => {

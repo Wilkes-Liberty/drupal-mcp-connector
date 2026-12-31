@@ -885,9 +885,11 @@ describe("createResourceAuthenticator", () => {
       audience,
       verifyJwt: async () => { throw new Error("not a jwt"); },
       introspect: async (token) => {
+        // eslint-disable-next-line security/detect-possible-timing-attacks -- fixture token names, not a secret compare
         if (token === "no-exp") {
           return { active: true, sub: "agent-9", iss: issuer, aud: audience, iat: now, scope: "mcp_read" };
         }
+        // eslint-disable-next-line security/detect-possible-timing-attacks -- fixture token names, not a secret compare
         if (token === "expired") {
           return {
             active: true,

@@ -840,8 +840,8 @@ describe("reusable library revision identity (#420)", () => {
     expect(drafts).toHaveLength(2);
     expect(drafts[0].options.headers["X-MCP-Draft-Preflight"]).toBe("1");
     expect(drafts[1].options.headers["X-MCP-Draft-Preflight"]).toBe("0");
-    expect(drafts[0].options.headers["If-Match"]).toBe('"20"');
-    expect(drafts[1].options.headers["If-Match"]).toBe('"20"');
+    expect(drafts[0].options.headers["If-Match"]).toBe("\"20\"");
+    expect(drafts[1].options.headers["If-Match"]).toBe("\"20\"");
     for (const call of drafts) {
       const body = JSON.parse(call.options.body);
       expect(body.meta).toBeUndefined();
@@ -860,8 +860,8 @@ describe("reusable library revision identity (#420)", () => {
     });
     const drafts = draftCalls();
     expect(drafts).toHaveLength(2);
-    expect(drafts[0].options.headers["If-Match"]).toBe('"20:21"');
-    expect(drafts[1].options.headers["If-Match"]).toBe('"20:21"');
+    expect(drafts[0].options.headers["If-Match"]).toBe("\"20:21\"");
+    expect(drafts[1].options.headers["If-Match"]).toBe("\"20:21\"");
     expect(JSON.parse(drafts[1].options.body).meta).toBeUndefined();
     expect(backend.updateEntity).not.toHaveBeenCalled();
     expect(out._revisions).toEqual({ live: 20, working: 22 });
@@ -899,7 +899,7 @@ describe("reusable library revision identity (#420)", () => {
     const drafts = draftCalls();
     expect(drafts).toHaveLength(1);
     expect(drafts[0].options.headers["X-MCP-Draft-Preflight"]).toBe("1");
-    expect(drafts[0].options.headers["If-Match"]).toBe('"20"');
+    expect(drafts[0].options.headers["If-Match"]).toBe("\"20\"");
     expect(out.checks.serverPreflight).toBe("sentinel_draft");
     expect(out.checks.fieldAccess).toBe("checked");
     expect(out).not.toHaveProperty("caveat");

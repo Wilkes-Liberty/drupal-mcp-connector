@@ -46,7 +46,7 @@ beforeEach(() => {
     if (path.includes("rel%3Alatest-version")) return { data: { id, attributes: live.fields } };
     if (path.endsWith("/mcp-draft")) {
       const headers = options.headers;
-      expect(headers["If-Match"]).toBe('"2559:2569"');
+      expect(headers["If-Match"]).toBe("\"2559:2569\"");
       expect(headers["X-MCP-Draft-Langcode"]).toBe("es");
       if (headers["X-MCP-Draft-Preflight"] === "1") {
         return { meta: { draft_preflight: true, live: "2559", working: "2569", langcode: "es" } };

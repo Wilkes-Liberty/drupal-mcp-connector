@@ -147,8 +147,8 @@ describe("warnUntypedGrantKeys", () => {
     }, "auth.grants");
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn.mock.calls[0][0]).toContain("auth.grants");
-    expect(warn.mock.calls[0][0]).toContain('"alice"');
-    expect(warn.mock.calls[0][0]).toContain('"desktop-app"');
+    expect(warn.mock.calls[0][0]).toContain("\"alice\"");
+    expect(warn.mock.calls[0][0]).toContain("\"desktop-app\"");
     expect(warn.mock.calls[0][0]).not.toContain("sub:bob");
 
     warn.mockClear();

@@ -109,7 +109,7 @@ describe("drupal_codegen_*", () => {
     nextExit = {
       code: 1,
       stdout: "",
-      stderr: 'The command "graphql-compose-codegen:inspect" does not exist.',
+      stderr: "The command \"graphql-compose-codegen:inspect\" does not exist.",
     };
     await expect(handlers.drupal_codegen_inspect({ site: "dev" }))
       .rejects.toThrow(/graphql_compose_codegen is not available/);

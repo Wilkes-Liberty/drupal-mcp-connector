@@ -110,7 +110,7 @@ describe("reports-links", () => {
   describe("drupal_report_broken_links", () => {
     it("inventories links without network egress by default", async () => {
       backend.listEntities.mockResolvedValue(page([
-        node({ fields: { body: { value: '<a href="/in">i</a><a href="https://ext.com/x">e</a><a href="#f">f</a>' } } }),
+        node({ fields: { body: { value: "<a href=\"/in\">i</a><a href=\"https://ext.com/x\">e</a><a href=\"#f\">f</a>" } } }),
       ]));
       const res = await handlers.drupal_report_broken_links({ type: "page" });
       expect(checkLinks).not.toHaveBeenCalled();
@@ -121,7 +121,7 @@ describe("reports-links", () => {
 
     it("runs the guarded live checker when checkLive is set", async () => {
       backend.listEntities.mockResolvedValue(page([
-        node({ fields: { body: { value: '<a href="/in">i</a>' } } }),
+        node({ fields: { body: { value: "<a href=\"/in\">i</a>" } } }),
       ]));
       checkLinks.mockResolvedValue({ checked: 1, truncated: false, results: [{ url: "https://example.com/in", ok: false, skipped: false, status: 404 }] });
       const res = await handlers.drupal_report_broken_links({ type: "article", checkLive: true });
@@ -165,8 +165,8 @@ describe("reports-links", () => {
     it("counts embeds by type and flags malformed UUIDs", async () => {
       backend.listEntities.mockResolvedValue(page([
         node({ fields: { body: { value:
-          '<drupal-media data-entity-type="media" data-entity-uuid="11111111-1111-1111-1111-111111111111"></drupal-media>' +
-          '<drupal-media data-entity-type="media" data-entity-uuid="bad"></drupal-media>' } } }),
+          "<drupal-media data-entity-type=\"media\" data-entity-uuid=\"11111111-1111-1111-1111-111111111111\"></drupal-media>" +
+          "<drupal-media data-entity-type=\"media\" data-entity-uuid=\"bad\"></drupal-media>" } } }),
       ]));
       const res = await handlers.drupal_report_broken_embeds({ type: "page" });
       expect(res.totalEmbeds).toBe(2);

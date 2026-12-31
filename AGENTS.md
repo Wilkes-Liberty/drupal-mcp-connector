@@ -16,7 +16,7 @@ governed write tools. It is **not** a Drupal module.
 npm install
 npm test                 # vitest, once
 npm run test:watch
-npm run lint             # eslint src/ bin/ scripts/
+npm run lint             # eslint src/ bin/ scripts/ tests/
 npm run lint:fix
 npm run eval:http        # HTTP transport eval pack (tests/evals/http, DEV-866); not part of check yet
 npm run eval:mutants     # source-mutant runner over the HTTP eval pack; not part of check yet

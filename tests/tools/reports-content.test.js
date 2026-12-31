@@ -250,7 +250,7 @@ describe("reports-content", () => {
   describe("drupal_report_orphan_pages", () => {
     it("flags pages never linked from the sample", async () => {
       backend.listEntities.mockResolvedValue(page([
-        node({ id: "1", url: "/a", fields: { body: { value: '<a href="/b">to b</a>' } } }),
+        node({ id: "1", url: "/a", fields: { body: { value: "<a href=\"/b\">to b</a>" } } }),
         node({ id: "2", url: "/b", fields: { body: { value: "no links" } } }),
         node({ id: "3", url: "/c", fields: { body: { value: "island" } } }),
       ]));

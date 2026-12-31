@@ -114,7 +114,7 @@ describe("Streamable HTTP OAuth client (DEV-840)", () => {
         expect(response.status).toBe(401);
         const challenge = response.headers.get("www-authenticate");
         if (authorization?.startsWith("Bearer ")) {
-          expect(challenge).toContain('error="invalid_token"');
+          expect(challenge).toContain("error=\"invalid_token\"");
           expect(challenge).toContain(`resource_metadata="${metadata}"`);
         } else {
           expect(challenge).toBe(plainChallenge);

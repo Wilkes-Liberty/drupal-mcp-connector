@@ -189,7 +189,7 @@ describe("builtin workflows", () => {
     const loaded = loadWorkflows([builtinWorkflowProvider], { tools: allDefinitions });
     const audit = loaded.find((w) => w.name === "drupal-content-audit");
     const text = renderWorkflowMessages(audit, { site: "staging" })[0].content.text;
-    expect(text).toContain('on the "staging" site');
+    expect(text).toContain("on the \"staging\" site");
     expect(text).toContain("drupal_report_content_summary");
     expect(text).not.toContain("{tool:");
   });

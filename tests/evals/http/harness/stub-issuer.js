@@ -58,7 +58,7 @@ export async function createStubIssuer({
     const method = String(init.method || (input instanceof Request ? input.method : "GET")).toUpperCase();
     if (url === introspectionUrl && method === "POST") {
       if (unavailable) throw new Error("Synthetic issuer unavailable");
-      const raw = init.body != null
+      const raw = init.body !== undefined && init.body !== null
         ? String(init.body)
         : (input instanceof Request ? await input.text() : "");
       const token = new URLSearchParams(raw).get("token") || "";

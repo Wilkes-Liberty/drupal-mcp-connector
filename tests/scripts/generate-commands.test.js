@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { readdirSync, readFileSync, existsSync } from "fs";
+import { readdirSync, readFileSync, existsSync } from "node:fs";
 
 import { allDefinitions } from "../../src/tools/index.js";
 import {

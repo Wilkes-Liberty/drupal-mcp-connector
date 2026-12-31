@@ -54,7 +54,7 @@ export async function createFakeIssuer({
   }
 
   async function readBody(input, init) {
-    if (init?.body != null) return String(init.body);
+    if (init?.body !== undefined && init?.body !== null) return String(init.body);
     if (input instanceof Request) return input.text();
     return "";
   }

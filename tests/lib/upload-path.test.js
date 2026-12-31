@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach } from "vitest";
-import { writeFileSync, mkdirSync, rmSync } from "fs";
-import { join } from "path";
+import { writeFileSync, mkdirSync, rmSync } from "node:fs";
+import { join } from "node:path";
 import {
   assertUploadPathAllowed,
   sanitizeUploadFilename,
@@ -18,7 +18,7 @@ describe("upload path allowlist (#137)", () => {
   });
 
   it("sanitizeUploadFilename strips quotes and control chars", () => {
-    expect(sanitizeUploadFilename('evil"\r\n.jpg')).toBe("evil.jpg");
+    expect(sanitizeUploadFilename("evil\"\r\n.jpg")).toBe("evil.jpg");
     expect(sanitizeUploadFilename("../../../etc/passwd")).toBe("passwd");
     expect(sanitizeUploadFilename("")).toBe("upload");
   });

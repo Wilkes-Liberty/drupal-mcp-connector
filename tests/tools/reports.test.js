@@ -339,11 +339,11 @@ describe("drupal_report_accessibility_audit", () => {
       entities: [
         {
           id: "n1", title: "T1",
-          fields: { body: { value: '<img src="x.png"><a href="#">click here</a>' } },
+          fields: { body: { value: "<img src=\"x.png\"><a href=\"#\">click here</a>" } },
         },
         {
           id: "n2", title: "T2",
-          fields: { body: { value: '<img src="x.png" alt="desc"><a href="#">good link text</a>' } },
+          fields: { body: { value: "<img src=\"x.png\" alt=\"desc\"><a href=\"#\">good link text</a>" } },
         },
       ],
       page: { hasNext: false },

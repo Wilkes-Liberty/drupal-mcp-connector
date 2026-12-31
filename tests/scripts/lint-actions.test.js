@@ -54,7 +54,7 @@ describe("parseWorkflowUses", () => {
       "  b:",
       "    steps:",
       "      - uses: actions/checkout@v7",
-      '      - uses: "docker/login-action@v4"',
+      "      - uses: \"docker/login-action@v4\"",
       `      - uses: sigstore/cosign-installer@${SHA} # v4.1.2`,
     ].join("\n");
     const entries = parseWorkflowUses(text, "x.yml");
