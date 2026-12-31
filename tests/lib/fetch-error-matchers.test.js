@@ -7,9 +7,8 @@
  * detail is cleaned, redacted or bounded that breaks a matcher fails here.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { mockOutboundFetch } from "../helpers/mock-outbound-fetch.js";
 
-vi.mock("node-fetch", () => ({ default: vi.fn() }));
-import fetch from "node-fetch";
 import { drupalFetch, drupalGraphqlFetch } from "../../src/lib/drupal-fetch.js";
 import { isStaleCopyError, isWorkingCopyPatchError, isProbePassedWithoutSave } from "../../src/lib/patch-preflight.js";
 import { isAuthError, resolveBackend, _clearBackendCache } from "../../src/lib/backends/index.js";
@@ -25,6 +24,8 @@ import { isUnfilterableModerationState } from "../../src/tools/moderation.js";
 import { looksLikeUnknownField } from "../../src/tools/scheduler.js";
 import { isInaccessiblePathError } from "../../src/tools/structure.js";
 import { classifyTargetError } from "../../src/tools/reports-extra.js";
+
+const fetch = mockOutboundFetch();
 
 const site = { _name: "t", baseUrl: "https://x" };
 const JSON_API = "application/vnd.api+json";

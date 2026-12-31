@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mockOutboundFetch } from "../helpers/mock-outbound-fetch.js";
 
 const state = vi.hoisted(() => ({ sites: [] }));
-vi.mock("node-fetch", () => ({ default: vi.fn() }));
 vi.mock("../../src/lib/config.js", async (original) => ({
   ...await original(),
   getSiteConfig: vi.fn((name) => state.sites.find((s) => s._name === name)),
@@ -22,7 +22,6 @@ vi.mock("../../src/lib/governance.js", async (original) => ({
     return allowed;
   }),
 }));
-import fetch from "node-fetch";
 import {
   assertSourceGovernance,
   listingSourceGovernanceAllows,
@@ -55,6 +54,8 @@ import {
   filterDiscoverableTools,
 } from "../../src/lib/governance.js";
 import { moduleWorkflowProvidersWithRemote } from "../../src/lib/workflow-prompts.js";
+
+const fetch = mockOutboundFetch();
 
 const schema = {
   type: "object", required: ["id"], additionalProperties: false,

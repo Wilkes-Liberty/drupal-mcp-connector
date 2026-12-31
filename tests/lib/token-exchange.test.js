@@ -2,9 +2,8 @@
 // happy path: every refusal must happen without a shared credential and,
 // where the refusal is local, without any network call.
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { mockOutboundFetch } from "../helpers/mock-outbound-fetch.js";
 
-vi.mock("node-fetch", () => ({ default: vi.fn() }));
-import fetch from "node-fetch";
 import {
   getExchangedToken,
   clearExchangedTokens,
@@ -20,6 +19,8 @@ import { authHeadersAsync, TOKEN_EXCHANGE_SURFACE_REFUSAL } from "../../src/lib/
 import { runWithIdentity } from "../../src/lib/principal.js";
 import { SecurityError } from "../../src/lib/security.js";
 import { advertisedScopes, resolveInboundAuthConfig } from "../../src/lib/http-auth.js";
+
+const fetch = mockOutboundFetch();
 
 const TOKEN_URL = "https://auth.example.test/realms/acme/protocol/openid-connect/token";
 

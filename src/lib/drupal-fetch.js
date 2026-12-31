@@ -1,9 +1,8 @@
 /**
  * Authenticated HTTP wrappers for Drupal JSON:API and file uploads.
- * Northbound node-fetch calls share a 30s abort timeout (`DRUPAL_FETCH_TIMEOUT_MS`).
+ * Northbound fetch calls share a 30s abort timeout (`DRUPAL_FETCH_TIMEOUT_MS`).
  */
 
-import fetch from "node-fetch";
 import { createReadStream, statSync } from "node:fs";
 import { basename } from "node:path";
 import { authHeadersAsync, clientHeaders } from "./config.js";
@@ -16,7 +15,7 @@ import {
   sourceBudgetDenial,
 } from "./data-flow.js";
 import { combineAbortSignals } from "./abort-signals.js";
-import { keepAliveAgentFor } from "./http-agents.js";
+import { outboundFetch } from "./http-agents.js";
 import { getRequestAbortSignal, getRequestSurface } from "./principal.js";
 import { mapPrincipalAbort, throwIfPrincipalAbort } from "./principal-context.js";
 import { assertLiveTokenForGovernedWrite } from "./write-introspect.js";
@@ -37,13 +36,14 @@ export const DRUPAL_FETCH_TIMEOUT_MS = 30_000;
 const drupalFetchAbortByResponse = new WeakMap();
 
 /**
- * node-fetch with the shared abort timeout and keep-alive agent. The
- * caller signal, the in-flight kill signal, and the 30s timeout are
+ * Native fetch with the shared abort timeout and keep-alive dispatcher.
+ * The caller signal, the in-flight kill signal, and the 30s timeout are
  * combined; none replaces another. Callers that need a tighter budget
- * pass their own `signal` (it still remaps a principal kill).
+ * pass their own `signal` (it still remaps a principal kill). Native
+ * fetch forwards `AbortSignal.reason` on the rejection.
  * @param {string} url Fully-qualified request URL.
- * @param {object} [options] node-fetch options (method, body, headers, signal).
- * @returns {Promise<object>} node-fetch Response.
+ * @param {object} [options] fetch options (method, body, headers, signal).
+ * @returns {Promise<Response>} fetch Response.
  * @throws {Error} when the default timeout fires (`AbortError` remapped).
  */
 export async function timedDrupalFetch(url, options = {}) {
@@ -52,7 +52,7 @@ export async function timedDrupalFetch(url, options = {}) {
   const caller = options.signal;
   const signal = combineAbortSignals(timeout, cancel, caller) ?? timeout;
   try {
-    const res = await fetch(url, { ...options, signal, agent: keepAliveAgentFor(url) });
+    const res = await outboundFetch(url, { ...options, signal });
     drupalFetchAbortByResponse.set(res, signal);
     return res;
   } catch (err) {
@@ -73,7 +73,7 @@ function isMutatingMethod(method) {
 /**
  * Read a 2xx body once. Prefers text() so byte accounting can see the payload;
  * falls back to json() for test doubles that only implement that.
- * @param {object} res node-fetch Response or test double.
+ * @param {object} res fetch Response or test double.
  * @returns {Promise<{json: object|null, text: string}>}
  */
 async function readOkBody(res) {
@@ -100,7 +100,7 @@ async function readOkBody(res) {
  * cleaned, bounded detail is surfaced (see `describeErrorBody`); the prefix,
  * which holds the HTTP status, is always kept because callers match on it
  * (#343, #345).
- * @param {object} res node-fetch Response with `ok === false`.
+ * @param {object} res fetch Response with `ok === false`.
  * @param {string} prefix Message start, e.g. "Drupal 404 on GET /jsonapi/x".
  * @param {object} [options] Passed to `describeErrorBody`.
  * @returns {Promise<Error>} A source budget denial, or the described failure
@@ -141,7 +141,7 @@ function withStatus(error, status) {
  * re-acquired, and the request is replayed once before the error surfaces.
  * @param {object} site Resolved site config (provides baseUrl + auth).
  * @param {string} path Path appended to site.baseUrl (e.g. "/jsonapi/node/article").
- * @param {object} [options] node-fetch options (method, body, extra headers).
+ * @param {object} [options] fetch options (method, body, extra headers).
  * @returns {Promise<object|null>} Parsed JSON body, or null for a 204 No Content.
  * @throws {Error} on any non-2xx response. The message is
  *   `Drupal <status> on <method> <path>: <detail>`, where the detail is the
@@ -289,6 +289,7 @@ export async function drupalUploadFile(site, entityType, bundle, fieldName, file
     headers: {
       "Content-Type": "application/octet-stream",
       "Content-Disposition": `file; filename="${filename}"`,
+      "Content-Length": String(stat.size),
       Accept: JSON_API_CONTENT_TYPE,
       ...clientHeaders(),
       ...northboundHeaders(),
@@ -296,8 +297,8 @@ export async function drupalUploadFile(site, entityType, bundle, fieldName, file
     },
     // eslint-disable-next-line security/detect-non-literal-fs-filename -- path allowlisted via assertUploadPathAllowed
     body: createReadStream(safePath),
-    // node-fetch requires explicit size for streams to set Content-Length
-    size: stat.size,
+    // Native fetch requires duplex for a Node stream body.
+    duplex: "half",
   });
 
   if (!res.ok) {

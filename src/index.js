@@ -107,7 +107,7 @@ import { fetchTextFormatContext, installTextFormatContextFetcher } from "./lib/t
 import { filterDiscoverableTools } from "./lib/governance.js";
 import { abortCatalogWork } from "./lib/catalog-signal.js";
 import { observeStdioCatalogTransport } from "./lib/catalog-notify.js";
-import { destroyKeepAliveAgents } from "./lib/http-agents.js";
+import { destroyKeepAliveDispatcher } from "./lib/http-agents.js";
 import { getCatalogDiscoveryOptions, MAX_LIST_WAIT_MS, prefetchSiteCatalogs } from "./lib/site-catalog.js";
 import {
   filterPromptsByPrincipal,
@@ -359,7 +359,7 @@ if (transport === "stdio") {
       // Shutdown must not throw back into stdin/transport close.
     }
     try {
-      destroyKeepAliveAgents();
+      destroyKeepAliveDispatcher();
     } catch {
       // Keep-alive sockets may already be gone.
     }

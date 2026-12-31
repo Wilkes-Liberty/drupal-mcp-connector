@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { mockOutboundFetch } from "../helpers/mock-outbound-fetch.js";
 
 const state = vi.hoisted(() => ({ site: null, reply: null, catalog: [], connect: vi.fn() }));
-vi.mock("node-fetch", () => ({ default: vi.fn() }));
 vi.mock("../../src/lib/config.js", async (original) => ({
   ...await original(),
   getSiteConfig: () => state.site,
@@ -24,12 +24,13 @@ vi.mock("../../src/lib/governance.js", async (original) => ({
 }));
 vi.mock("ssh2", () => ({ Client: class { connect = state.connect; } }));
 
-import fetch from "node-fetch";
 import { handlers as config } from "../../src/tools/config.js";
 import { handlers as codegen } from "../../src/tools/codegen.js";
 import { handlers as drush } from "../../src/tools/drush.js";
 import { SecurityError } from "../../src/lib/security.js";
 import { resetDataFlowBudgets } from "../../src/lib/data-flow.js";
+
+const fetch = mockOutboundFetch();
 
 /**
  * The compatibility tools (config, Codegen, raw SQL) call the bridge. None of

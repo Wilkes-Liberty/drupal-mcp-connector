@@ -23,11 +23,10 @@
  * account in `tools/list`; otherwise the call fails closed before it is sent.
  */
 
-import fetch from "node-fetch";
 import { createHmac, randomBytes } from "node:crypto";
 import { catalogAwareTimeout } from "./catalog-signal.js";
 import { authHeadersAsync, clientHeaders, CLIENT_NAME, CLIENT_VERSION } from "./config.js";
-import { keepAliveAgentFor } from "./http-agents.js";
+import { outboundFetch } from "./http-agents.js";
 import { invalidateSiteCatalogsForSite } from "./site-catalog.js";
 import { consumeBudgetIfEnforced, northboundHeaders, sourceBudgetDenial, getDataFlowContext } from "./data-flow.js";
 import { clearToken } from "./oauth.js";
@@ -158,31 +157,35 @@ function serverToolAbortSignal() {
   return catalogAwareTimeout(SERVER_TOOL_TIMEOUT_MS, getRequestAbortSignal());
 }
 
-/** Fetch abort signal for a Response, so a kill during the body read remaps. */
+/** Default MCP response body cap (bytes). Caller `maxBytes` overrides. */
+export const SERVER_TOOL_MAX_BYTES = 262_144;
+
+/** Fetch abort signal and body cap for a Response. */
 const serverToolAbortByResponse = new WeakMap();
 
 /**
- * node-fetch wrapper that maps a kill abort to the generic deny.
- * node-fetch 3 drops `signal.reason` on AbortError.
+ * Native fetch wrapper that maps a kill abort to the generic deny.
+ * Native fetch forwards `AbortSignal.reason` on the rejection; body-read
+ * AbortErrors still remap from the parent signal. `size` is the former
+ * node-fetch response cap and is enforced when the body is read.
  *
  * @param {string} endpoint Fully-qualified MCP URL.
  * @param {object} init fetch init without `signal`.
- * @returns {Promise<object>} node-fetch Response.
+ * @returns {Promise<Response>} fetch Response.
  */
 async function fetchServerTool(endpoint, init) {
+  const { size, ...rest } = init;
+  const maxBytes = typeof size === "number" ? size : SERVER_TOOL_MAX_BYTES;
   const signal = serverToolAbortSignal();
   try {
-    const res = await fetch(endpoint, { ...init, agent: keepAliveAgentFor(endpoint), signal });
-    serverToolAbortByResponse.set(res, signal);
+    const res = await outboundFetch(endpoint, { ...rest, signal });
+    serverToolAbortByResponse.set(res, { signal, maxBytes });
     return res;
   } catch (err) {
     throwIfPrincipalAbort(signal, err);
     throw err;
   }
 }
-
-/** Default MCP response body cap (bytes). Caller `maxBytes` overrides. */
-export const SERVER_TOOL_MAX_BYTES = 262_144;
 
 // Monotonic JSON-RPC request id. A simple counter keeps ids unique per process
 // without relying on Math.random()/Date.now().
@@ -243,16 +246,64 @@ async function baseHeaders(site, sessionId) {
 }
 
 /**
+ * Read a response body, refusing payloads larger than `maxBytes`.
+ * Native fetch has no node-fetch `size` option, so the cap is applied here.
+ *
+ * @param {object} res fetch Response or test double.
+ * @param {number} maxBytes Inclusive byte ceiling.
+ * @returns {Promise<string>}
+ * @throws {Error} when the body exceeds the ceiling.
+ */
+async function readBoundedText(res, maxBytes) {
+  const declared = Number(res.headers?.get?.("content-length"));
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    throw new Error(`Server-tool response exceeded ${maxBytes} bytes`);
+  }
+  const reader = res.body?.getReader?.();
+  if (!reader) {
+    const text = await res.text();
+    if (byteLength(text) > maxBytes) {
+      throw new Error(`Server-tool response exceeded ${maxBytes} bytes`);
+    }
+    return text;
+  }
+  const chunks = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      throw new Error(`Server-tool response exceeded ${maxBytes} bytes`);
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+/**
+ * UTF-8 byte length of a string.
+ * @param {string} text
+ * @returns {number}
+ */
+function byteLength(text) {
+  return Buffer.byteLength(text, "utf8");
+}
+
+/**
  * Read an MCP response body once, handling both `application/json` and
  * `text/event-stream` (SSE) transports. SSE frames are split on blank lines and
  * each event's concatenated `data:` payload is parsed as the JSON-RPC body.
- * @param {object} res node-fetch Response.
+ * @param {object} res fetch Response.
  * @returns {Promise<{body: ?object, rawText: string}>} Parsed JSON-RPC body
  *   (null for empty/unparseable bodies, e.g. a notification's 202) plus the raw text.
  */
 async function readBody(res) {
-  const signal = serverToolAbortByResponse.get(res) ?? getRequestAbortSignal();
-  const rawText = await mapPrincipalAbort(signal, () => res.text());
+  const meta = serverToolAbortByResponse.get(res);
+  const signal = meta?.signal ?? getRequestAbortSignal();
+  const maxBytes = meta?.maxBytes ?? SERVER_TOOL_MAX_BYTES;
+  const rawText = await mapPrincipalAbort(signal, () => readBoundedText(res, maxBytes));
   if (!rawText) return { body: null, rawText };
 
   const contentType = res.headers.get("content-type") || "";
@@ -303,7 +354,7 @@ function parseSse(text) {
  * A body that is a JSON-RPC error keeps its integer code and its cleaned
  * message, so a refusal sent with a 401 or 403 stays readable.
  * @param {string} prefix Message start, e.g. "Server-tool call x failed 502".
- * @param {object} res node-fetch Response with `ok === false`.
+ * @param {object} res fetch Response with `ok === false`.
  * @param {string} rawText Response body.
  * @param {?object} body Parsed JSON-RPC body, if any.
  * @returns {string} Bounded message.
@@ -461,7 +512,7 @@ async function ensureSession(site, endpoint, key) {
  * Whether a tools/call response indicates the MCP session is gone (expired or
  * unknown), warranting a single re-initialise and replay: an HTTP 404, or the
  * server's `-32600` "session id is REQUIRED" JSON-RPC error.
- * @param {object} res node-fetch Response.
+ * @param {object} res fetch Response.
  * @param {?object} body Parsed JSON-RPC body, if any.
  * @returns {boolean}
  */

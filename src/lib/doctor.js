@@ -5,7 +5,6 @@
  * Never includes tokens, secrets, or Authorization values in the report.
  */
 
-import fetch from "node-fetch";
 import { readFileSync } from "node:fs";
 import { loadLocalSecrets } from "./load-secrets.js";
 import {
@@ -260,7 +259,7 @@ function resolveAgentClientId(site, args = {}, env = process.env) {
 export async function runDoctor(options = {}) {
   const args = options.args || {};
   const env = options.env || process.env;
-  const fetchImpl = options.fetch || fetch;
+  const fetchImpl = options.fetch || globalThis.fetch;
   const connectorVersion = options.connectorVersion || CLIENT_VERSION;
   const site = options.site || resolveDoctorSite(args, env);
   const secrets = secretValuesFromSite(site);

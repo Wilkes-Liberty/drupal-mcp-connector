@@ -16,10 +16,9 @@
  * diagnostics designed to be surfaced to operators verbatim.
  */
 
-import fetch from "node-fetch";
 import { authHeadersAsync, clientHeaders } from "./config.js";
 import { catalogAwareTimeout } from "./catalog-signal.js";
-import { keepAliveAgentFor } from "./http-agents.js";
+import { outboundFetch } from "./http-agents.js";
 import { DIAGNOSTIC_TOOLS } from "./principal.js";
 import { contentPolicyStatement } from "./security.js";
 import { callerCacheScope } from "./token-exchange.js";
@@ -164,10 +163,9 @@ async function probeReadiness(site, timeoutMs) {
   let res;
   try {
     const url = `${site.baseUrl}/drupal-mcp/readiness`;
-    res = await fetch(url, {
+    res = await outboundFetch(url, {
       method: "GET",
       headers,
-      agent: keepAliveAgentFor(url),
       signal: catalogAwareTimeout(timeoutMs ?? READINESS_TIMEOUT_MS),
     });
   } catch {

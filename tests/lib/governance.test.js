@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-vi.mock("node-fetch", () => ({ default: vi.fn() }));
-import fetch from "node-fetch";
+import { mockOutboundFetch } from "../helpers/mock-outbound-fetch.js";
 import {
   GovernanceError,
   requiresGovernance,
@@ -19,6 +18,9 @@ import {
   subscribeCatalogNotifications,
 } from "../../src/lib/catalog-notify.js";
 import { abortCatalogWork, resetCatalogShutdown } from "../../src/lib/catalog-signal.js";
+
+const fetch = mockOutboundFetch();
+
 
 const governedSite = (over = {}) => ({
   _name: "gov",

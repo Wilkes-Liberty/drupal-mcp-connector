@@ -173,8 +173,9 @@ export function principalDenied() {
 }
 
 /**
- * Remap a node-fetch AbortError whose parent signal was a principal
- * deny. node-fetch 3 drops `signal.reason` on the rejection.
+ * Remap an AbortError whose parent signal was a principal deny.
+ * Native fetch forwards `AbortSignal.reason` on the fetch() rejection;
+ * some body-read paths and test doubles still throw a bare AbortError.
  * Production leaves `enabled` true. Tests call
  * {@link setPrincipalAbortRemapGuard} for a red run of one branch.
  */
@@ -193,8 +194,8 @@ export function setPrincipalAbortRemapGuard(enabled) {
 }
 
 /**
- * True when an aborted fetch is a principal deny, including when
- * node-fetch replaced the rejection with a bare AbortError.
+ * True when an aborted fetch is a principal deny, including when a
+ * body-read or test double replaced the rejection with a bare AbortError.
  *
  * @param {AbortSignal|null|undefined} signal
  * @param {*} err
@@ -223,8 +224,8 @@ export function throwIfPrincipalAbort(signal, err) {
 }
 
 /**
- * Run `work` and remap a kill abort (including a node-fetch body
- * AbortError that dropped `signal.reason`) to {@link principalDenied}.
+ * Run `work` and remap a kill abort (including a body-read AbortError
+ * that dropped `signal.reason`) to {@link principalDenied}.
  *
  * @template T
  * @param {AbortSignal|null|undefined} signal

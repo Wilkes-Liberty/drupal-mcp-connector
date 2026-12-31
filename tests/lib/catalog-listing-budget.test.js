@@ -4,9 +4,9 @@
  * cannot share a cache bucket.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mockOutboundFetch } from "../helpers/mock-outbound-fetch.js";
 
 const state = vi.hoisted(() => ({ sites: [] }));
-vi.mock("node-fetch", () => ({ default: vi.fn() }));
 vi.mock("../../src/lib/config.js", async (original) => ({
   ...await original(),
   getSiteConfig: vi.fn((name) => state.sites.find((s) => s._name === name)),
@@ -15,7 +15,6 @@ vi.mock("../../src/lib/config.js", async (original) => ({
   getDefaultSiteName: () => state.sites[0]?._name ?? "estate0",
 }));
 
-import fetch from "node-fetch";
 import { createModuleToolRegistry } from "../../src/lib/module-tools.js";
 import { clearCatalogNotifications } from "../../src/lib/catalog-notify.js";
 import {
@@ -27,6 +26,8 @@ import {
 import { abortCatalogWork, resetCatalogShutdown } from "../../src/lib/catalog-signal.js";
 import { clearGovernanceCache } from "../../src/lib/governance.js";
 import { moduleWorkflowProvidersWithRemote } from "../../src/lib/workflow-prompts.js";
+
+const fetch = mockOutboundFetch();
 
 const schema = {
   type: "object", required: ["id"], additionalProperties: false,

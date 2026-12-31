@@ -18,7 +18,6 @@
 
 import { readFileSync } from "node:fs";
 import process from "node:process";
-import fetch from "node-fetch";
 import { verifyStatic, verifyLive } from "../src/lib/verify.js";
 import { loadConfig, getSiteConfig, resolveOauth } from "../src/lib/config.js";
 import { callServerTool, listServerTools } from "../src/lib/server-tools.js";
@@ -123,7 +122,7 @@ async function main() {
     // than a hand-rolled JSON-RPC body the server would reject as malformed.
     evidence.push(
       await verifyLive(site, {
-        transport: fetch,
+        transport: globalThis.fetch,
         callTool: callServerTool,
         listTools: listServerTools,
         contentTarget: args["content-target"] ? String(args["content-target"]) : null,

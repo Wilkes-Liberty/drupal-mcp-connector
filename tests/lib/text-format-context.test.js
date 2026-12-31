@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { mockOutboundFetch } from "../helpers/mock-outbound-fetch.js";
 
-vi.mock("node-fetch", () => ({ default: vi.fn() }));
 vi.mock("../../src/lib/config.js", async (orig) => {
   const actual = await orig();
   return {
@@ -13,7 +13,6 @@ vi.mock("../../src/lib/config.js", async (orig) => {
   };
 });
 
-import fetch from "node-fetch";
 import {
   clearTextFormatContextCache,
   ensureTextFormatContext,
@@ -21,7 +20,7 @@ import {
   installTextFormatContextFetcher,
   textFormatDefinitionFromContext,
 } from "../../src/lib/text-format-context.js";
-import { keepAliveAgentFor } from "../../src/lib/http-agents.js";
+import { keepAliveDispatcher } from "../../src/lib/http-agents.js";
 import {
   createInFlightRegistry,
   inFlightKeysFromIdentity,
@@ -29,6 +28,8 @@ import {
 } from "../../src/lib/in-flight.js";
 import { GENERIC_PRINCIPAL_REFUSAL } from "../../src/lib/principal-context.js";
 import { runWithIdentity } from "../../src/lib/principal.js";
+
+const fetch = mockOutboundFetch();
 
 const site = { _name: "s", baseUrl: "https://example.test", apiToken: "tok" };
 
@@ -148,7 +149,8 @@ describe("fetchTextFormatContext", () => {
       expect(vi.mocked(fetch)).toHaveBeenCalledTimes(1);
       const [url, opts] = vi.mocked(fetch).mock.calls[0];
       expect(url).toBe("https://example.test/drupal-mcp/context");
-      expect(opts.agent).toBe(keepAliveAgentFor(url));
+      expect(opts.dispatcher).toBe(keepAliveDispatcher);
+      expect(opts.agent).toBeUndefined();
       expect(opts.method).toBe("GET");
       expect(spy).toHaveBeenCalledWith(8000);
     } finally {

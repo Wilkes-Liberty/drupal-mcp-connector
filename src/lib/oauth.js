@@ -10,9 +10,8 @@
  *     expiry (60s skew) or when forcibly cleared on a 401.
  */
 
-import fetch from "node-fetch";
 import { catalogAwareTimeout, catalogShutdownSignal } from "./catalog-signal.js";
-import { keepAliveAgentFor } from "./http-agents.js";
+import { outboundFetch } from "./http-agents.js";
 
 /** Re-acquire this many ms before the stated expiry to absorb clock skew. */
 const EXPIRY_SKEW_MS = 60_000;
@@ -80,14 +79,13 @@ async function requestToken(site, useRefresh, refreshToken) {
 
   let res;
   try {
-    res = await fetch(url, {
+    res = await outboundFetch(url, {
       method: "POST",
       headers: {
         "Content-Type": "application/x-www-form-urlencoded",
         Accept: "application/json",
       },
       body: buildBody(oauth, useRefresh, refreshToken),
-      agent: keepAliveAgentFor(url),
       signal: catalogAwareTimeout(OAUTH_TOKEN_TIMEOUT_MS),
     });
   } catch (err) {

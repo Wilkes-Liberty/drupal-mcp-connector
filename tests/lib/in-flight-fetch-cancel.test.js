@@ -1,5 +1,5 @@
 /**
- * Kill-cancel through a real fetch. This file must not mock node-fetch.
+ * Kill-cancel through a real fetch. This file must not mock outbound fetch.
  */
 
 import { createServer } from "node:http";
@@ -10,7 +10,10 @@ import {
   inFlightKeysFromIdentity,
   setInFlightRegistry,
 } from "../../src/lib/in-flight.js";
-import { GENERIC_PRINCIPAL_REFUSAL } from "../../src/lib/principal-context.js";
+import {
+  GENERIC_PRINCIPAL_REFUSAL,
+  setPrincipalAbortRemapGuard,
+} from "../../src/lib/principal-context.js";
 import { runWithIdentity } from "../../src/lib/principal.js";
 import { SecurityError } from "../../src/lib/security.js";
 
@@ -31,6 +34,7 @@ function listen(server) {
 describe("kill-cancel through a real fetch", () => {
   afterEach(() => {
     setInFlightRegistry(null);
+    setPrincipalAbortRemapGuard(true);
   });
 
   it("aborts a hanging JSON:API write with the generic deny", async () => {
@@ -160,6 +164,36 @@ describe("kill-cancel through a real fetch", () => {
       expect(registry.cancel(keys)).toBe(1);
       await expect(pending).rejects.toThrow(GENERIC_PRINCIPAL_REFUSAL);
       expect(caller.signal.aborted).toBe(false);
+    } finally {
+      server.close();
+    }
+  });
+
+  it("rejects with AbortSignal.reason so a kill deny does not need remap", async () => {
+    setPrincipalAbortRemapGuard(false);
+    const registry = createInFlightRegistry({ maxEntries: 8 });
+    setInFlightRegistry(registry);
+    const keys = inFlightKeysFromIdentity(identity);
+    const flight = registry.begin(keys);
+    const server = createServer(() => {
+      // Never respond: native fetch must reject with the abort reason.
+    });
+    const port = await listen(server);
+    try {
+      const pending = runWithIdentity(identity, () => drupalFetch(
+        { _name: "t", baseUrl: `http://127.0.0.1:${port}` },
+        "/jsonapi/node/article",
+        { method: "POST", body: "{}" },
+      ), {
+        surface: "network",
+        bearer: "tok-live",
+        introspect: async () => ({ active: true }),
+        abortSignal: flight.signal,
+      });
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      expect(registry.cancel(keys)).toBe(1);
+      await expect(pending).rejects.toBe(flight.signal.reason);
+      expect(flight.signal.reason.message).toBe(GENERIC_PRINCIPAL_REFUSAL);
     } finally {
       server.close();
     }

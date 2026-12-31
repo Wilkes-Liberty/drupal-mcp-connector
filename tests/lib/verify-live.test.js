@@ -27,7 +27,7 @@ const site = (over = {}) => ({
   ...over,
 });
 
-/** A response in the node-fetch shape. */
+/** A response in the fetch shape. */
 const reply = (status, body = {}) => ({
   ok: status >= 200 && status < 300,
   status,

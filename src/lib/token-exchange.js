@@ -24,9 +24,8 @@
  */
 
 import { createHash } from "node:crypto";
-import fetch from "node-fetch";
 import { catalogAwareTimeout, catalogShutdownSignal } from "./catalog-signal.js";
-import { keepAliveAgentFor } from "./http-agents.js";
+import { outboundFetch } from "./http-agents.js";
 import { OAuthError, registerTokenCacheClearer } from "./oauth.js";
 import { currentAuthSession } from "./request-context.js";
 import { SecurityError } from "./security.js";
@@ -208,14 +207,13 @@ async function requestExchange(site, subjectToken, scopes) {
 
   let res;
   try {
-    res = await fetch(url, {
+    res = await outboundFetch(url, {
       method: "POST",
       headers: {
         "Content-Type": "application/x-www-form-urlencoded",
         Accept: "application/json",
       },
       body: body.toString(),
-      agent: keepAliveAgentFor(url),
       signal: catalogAwareTimeout(EXCHANGE_TIMEOUT_MS),
     });
   } catch (err) {

@@ -28,8 +28,9 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { mockOutboundFetch } from "../helpers/mock-outbound-fetch.js";
 
-vi.mock("node-fetch", () => ({ default: vi.fn() }));
+const fetch = mockOutboundFetch();
 
 const dir = mkdtempSync(join(tmpdir(), "mcp-source-governed-"));
 
@@ -61,7 +62,6 @@ vi.stubEnv("MCP_CONFIG_FILE", writeConfig("governed.json", {
   }),
 }));
 
-const { default: fetch } = await import("node-fetch");
 const { callTool } = await import("../../src/lib/dispatch.js");
 const { clearGovernanceCache } = await import("../../src/lib/governance.js");
 const { principalMayUseTool, runWithIdentity } = await import("../../src/lib/principal.js");
