@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { mockOutboundFetch } from "../helpers/mock-outbound-fetch.js";
 
-vi.mock("node-fetch", () => ({ default: vi.fn() }));
 // callTool always wraps with toolResult (text + structuredContent). These
 // modes let invokeReadTool tests prove structuredContent wins when text is
 // missing, and that an empty envelope is still a hard miss.
@@ -49,7 +49,6 @@ vi.mock("../../src/lib/config.js", async (orig) => {
   };
 });
 
-import fetch from "node-fetch";
 import { getSiteConfig, listSiteNames } from "../../src/lib/config.js";
 import { securityMiddleware, callTool, invokeReadTool, listResolvableSiteConfigs } from "../../src/lib/dispatch.js";
 import { runWithIdentity } from "../../src/lib/principal.js";
@@ -68,6 +67,8 @@ import {
   northboundHeaders,
   resetDataFlowBudgets,
 } from "../../src/lib/data-flow.js";
+
+const fetch = mockOutboundFetch();
 
 const ready = () => ({
   ok: true,

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { mockOutboundFetch } from "../helpers/mock-outbound-fetch.js";
 
 const state = vi.hoisted(() => ({ sites: [], reply: null, catalog: null }));
-vi.mock("node-fetch", () => ({ default: vi.fn() }));
 vi.mock("../../src/lib/config.js", async (original) => ({
   ...await original(),
   getSiteConfig: vi.fn((name) => state.sites.find((s) => s._name === name)),
@@ -22,11 +22,12 @@ vi.mock("../../src/lib/governance.js", async (original) => ({
     return allowed;
   }),
 }));
-import fetch from "node-fetch";
 import { assertSourceGovernance, listingSourceGovernanceAllows } from "../../src/lib/governance.js";
 import { createModuleToolRegistry } from "../../src/lib/module-tools.js";
 import { resetDataFlowBudgets } from "../../src/lib/data-flow.js";
 import { ERROR_DETAIL_MAX_CHARS } from "../../src/lib/error-body.js";
+
+const fetch = mockOutboundFetch();
 
 /**
  * A module tool's failure is relayed (`preserveErrors`): the module's message

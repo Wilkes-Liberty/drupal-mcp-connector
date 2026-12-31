@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { mockOutboundFetch } from "../helpers/mock-outbound-fetch.js";
 
-vi.mock("node-fetch", () => ({ default: vi.fn() }));
-import fetch from "node-fetch";
 import {
   callServerTool,
   callGovernedServerTool,
@@ -34,6 +33,8 @@ import {
   setPrincipalAbortRemapGuard,
 } from "../../src/lib/principal-context.js";
 import { runWithIdentity } from "../../src/lib/principal.js";
+
+const fetch = mockOutboundFetch();
 
 // Unique site name per test keeps the module-scope session cache from leaking
 // between cases (callServerTool caches the Mcp-Session-Id by site._name).
@@ -177,11 +178,11 @@ describe("callServerTool", () => {
       method: "tools/call",
       params: { name: CONFIG_GET, arguments: { name: "system.site" } },
     });
-    expect(toolOpts.size).toBe(SERVER_TOOL_MAX_BYTES);
+    expect(toolOpts.size).toBeUndefined();
     expect(toolOpts.signal).toBeInstanceOf(AbortSignal);
   });
 
-  it("always attaches size and an abort signal on tools/call, even without maxBytes", async () => {
+  it("always attaches an abort signal on tools/call, even without maxBytes", async () => {
     const site = plainSite();
     vi.mocked(fetch)
       .mockResolvedValueOnce(initOk("sess-t")[0])
@@ -189,8 +190,25 @@ describe("callServerTool", () => {
       .mockResolvedValueOnce(toolOk({ content: [] }));
     await callServerTool(site, CONFIG_GET, {});
     const toolCall = vi.mocked(fetch).mock.calls.find(([, o]) => JSON.parse(o.body).method === "tools/call");
-    expect(toolCall[1].size).toBe(SERVER_TOOL_MAX_BYTES);
+    expect(toolCall[1].size).toBeUndefined();
     expect(toolCall[1].signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("refuses a tools/call body over SERVER_TOOL_MAX_BYTES", async () => {
+    const site = plainSite();
+    const huge = "x".repeat(SERVER_TOOL_MAX_BYTES + 1);
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(initOk("sess-sz")[0])
+      .mockResolvedValueOnce(initOk("sess-sz")[1])
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: { get: () => "application/json" },
+        text: async () => huge,
+      });
+    await expect(callServerTool(site, CONFIG_GET, {})).rejects.toThrow(
+      `Server-tool response exceeded ${SERVER_TOOL_MAX_BYTES} bytes`,
+    );
   });
 
   it("aborts a hung tools/call so callGovernedServerTool cannot hang unbounded", async () => {
@@ -476,7 +494,7 @@ describe("module catalog transport", () => {
     expect(await listServerTools(site, "")).toEqual({ tools: [], nextCursor: "next" });
     const options = vi.mocked(fetch).mock.calls.at(-1)[1];
     expect(JSON.parse(options.body)).toMatchObject({ method: "tools/list", params: { cursor: "" } });
-    expect(options.size).toBe(SERVER_TOOL_MAX_BYTES);
+    expect(options.size).toBeUndefined();
     expect(options.signal).toBeInstanceOf(AbortSignal);
   });
 
@@ -569,7 +587,7 @@ describe("governed config tool names are resolved from the source catalog", () =
     expect(bodies.map((b) => b.method)).toEqual(["initialize", "notifications/initialized", "tools/list", "tools/call"]);
     expect(bodies[3].params).toEqual({ name: "tool_api__mcp_sentinel_config_get", arguments: { name: "system.site" } });
     const toolCall = vi.mocked(fetch).mock.calls.find(([, o]) => JSON.parse(o.body).method === "tools/call");
-    expect(toolCall[1].size).toBe(SERVER_TOOL_MAX_BYTES);
+    expect(toolCall[1].size).toBeUndefined();
     expect(toolCall[1].signal).toBeInstanceOf(AbortSignal);
 
     vi.mocked(fetch).mockReset();

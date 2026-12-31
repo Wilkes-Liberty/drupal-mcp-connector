@@ -1,39 +1,67 @@
 /**
- * Shared keep-alive HTTP(S) agents for outbound Drupal / MCP calls.
+ * Shared keep-alive dispatcher for outbound Drupal / MCP calls.
  *
- * Listing walks many sites at once. Reusing sockets keeps a cold tools/list
- * from opening a new TLS session per hop (token, readiness, /mcp). Destroyed
- * on stdio stdin/transport close so the process can exit after EOF.
+ * Native `fetch` (undici) ignores `node:http(s).Agent`. Listing walks many
+ * sites at once; reusing connections keeps a cold tools/list from opening a
+ * new TLS session per hop. Destroyed on stdio stdin/transport close so the
+ * process can exit after EOF — the 60s idle timeout would otherwise pin
+ * the event loop.
  */
 
-import http from "node:http";
-import https from "node:https";
+import { Agent } from "undici";
+import { assertTestOnly } from "./test-only.js";
 
-const AGENT_OPTIONS = Object.freeze({
-  keepAlive: true,
-  maxSockets: 64,
-  maxFreeSockets: 16,
-  timeout: 60_000,
+/** Idle keep-alive window. Matches the previous `http.Agent` socket timeout. */
+const KEEP_ALIVE_TIMEOUT_MS = 60_000;
+
+/** Per-origin connection cap. Matches the previous `maxSockets`. */
+const MAX_CONNECTIONS = 64;
+
+/** Shared undici dispatcher (keep-alive pool). */
+export const keepAliveDispatcher = new Agent({
+  keepAliveTimeout: KEEP_ALIVE_TIMEOUT_MS,
+  keepAliveMaxTimeout: KEEP_ALIVE_TIMEOUT_MS,
+  connections: MAX_CONNECTIONS,
 });
 
-/** Shared HTTP keep-alive agent. */
-const keepAliveHttpAgent = new http.Agent(AGENT_OPTIONS);
-
-/** Shared HTTPS keep-alive agent. */
-const keepAliveHttpsAgent = new https.Agent(AGENT_OPTIONS);
+let fetchImpl = globalThis.fetch.bind(globalThis);
 
 /**
- * Pick the keep-alive agent for a request URL.
+ * Replace the outbound fetch implementation. Tests only.
  *
- * @param {string} url Absolute URL.
- * @returns {http.Agent|https.Agent}
+ * @param {typeof fetch} impl Fetch-compatible function.
+ * @returns {void}
  */
-export function keepAliveAgentFor(url) {
-  try {
-    return new URL(url).protocol === "http:" ? keepAliveHttpAgent : keepAliveHttpsAgent;
-  } catch {
-    return keepAliveHttpsAgent;
-  }
+export function setOutboundFetch(impl) {
+  assertTestOnly("setOutboundFetch");
+  fetchImpl = impl;
+}
+
+/**
+ * Restore native fetch after a test injection.
+ *
+ * @returns {void}
+ */
+export function resetOutboundFetch() {
+  assertTestOnly("resetOutboundFetch");
+  fetchImpl = globalThis.fetch.bind(globalThis);
+}
+
+/**
+ * Native fetch with the shared keep-alive dispatcher.
+ *
+ * `agent` and `size` are node-fetch options and are stripped: undici
+ * ignores `agent`, and stream length belongs on `Content-Length`.
+ *
+ * @param {string|URL} url Request URL.
+ * @param {RequestInit & {agent?: unknown, size?: number}} [options] Fetch options.
+ * @returns {Promise<Response>}
+ */
+export function outboundFetch(url, options = {}) {
+  const rest = { ...options };
+  delete rest.agent;
+  delete rest.size;
+  return fetchImpl(url, { ...rest, dispatcher: keepAliveDispatcher });
 }
 
 /**
@@ -41,14 +69,9 @@ export function keepAliveAgentFor(url) {
  *
  * @returns {void}
  */
-export function destroyKeepAliveAgents() {
+export function destroyKeepAliveDispatcher() {
   try {
-    keepAliveHttpAgent.destroy();
-  } catch {
-    // Already torn down.
-  }
-  try {
-    keepAliveHttpsAgent.destroy();
+    keepAliveDispatcher.destroy();
   } catch {
     // Already torn down.
   }

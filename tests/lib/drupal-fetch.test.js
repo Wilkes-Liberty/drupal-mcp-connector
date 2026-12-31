@@ -2,11 +2,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-vi.mock("node-fetch", () => ({ default: vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ data: [] }) })) }));
-import fetch from "node-fetch";
+import { mockOutboundFetch } from "../helpers/mock-outbound-fetch.js";
 import { drupalFetch, drupalGraphqlFetch, drupalUploadFile, DRUPAL_FETCH_TIMEOUT_MS } from "../../src/lib/drupal-fetch.js";
 import { CLIENT_VERSION } from "../../src/lib/config.js";
-import { keepAliveAgentFor } from "../../src/lib/http-agents.js";
+import { keepAliveDispatcher } from "../../src/lib/http-agents.js";
+
 import { clearToken } from "../../src/lib/oauth.js";
 import {
   createInFlightRegistry,
@@ -26,6 +26,8 @@ import {
   resetDataFlowBudgets,
   runWithDataFlow,
 } from "../../src/lib/data-flow.js";
+
+const fetch = mockOutboundFetch(async () => ({ ok: true, status: 200, json: async () => ({ data: [] }) }));
 
 const ok = () => ({ ok: true, status: 200, json: async () => ({ data: [] }) });
 const oauthSite = (name) => ({
@@ -195,8 +197,8 @@ function uploadFixture() {
   return file;
 }
 
-describe("drupalFetch keep-alive agent", () => {
-  it("passes the shared keep-alive agent on JSON:API, GraphQL, and upload", async () => {
+describe("drupalFetch keep-alive dispatcher", () => {
+  it("passes the shared keep-alive dispatcher on JSON:API, GraphQL, and upload", async () => {
     const file = uploadFixture();
     const previousRoot = process.env.MCP_UPLOAD_ROOT;
     process.env.MCP_UPLOAD_ROOT = tmpdir();
@@ -209,19 +211,22 @@ describe("drupalFetch keep-alive agent", () => {
         "https://x/graphql",
         "https://x/jsonapi/media/image/field_media_image",
       ];
-      expect(vi.mocked(fetch).mock.calls.map(([url, opts]) => [url, opts.agent])).toEqual(
-        urls.map((url) => [url, keepAliveAgentFor(url)]),
+      expect(vi.mocked(fetch).mock.calls.map(([url, opts]) => [url, opts.dispatcher])).toEqual(
+        urls.map((url) => [url, keepAliveDispatcher]),
       );
+      expect(vi.mocked(fetch).mock.calls.map(([, opts]) => opts.agent)).toEqual([undefined, undefined, undefined]);
+      expect(vi.mocked(fetch).mock.calls[2][1].duplex).toBe("half");
+      expect(vi.mocked(fetch).mock.calls[2][1].headers["Content-Length"]).toBe(String(1));
     } finally {
       if (previousRoot === undefined) delete process.env.MCP_UPLOAD_ROOT;
       else process.env.MCP_UPLOAD_ROOT = previousRoot;
     }
   });
 
-  it("selects the HTTP keep-alive agent for http:// hops", async () => {
+  it("uses the shared keep-alive dispatcher for http:// hops", async () => {
     await drupalFetch({ _name: "t", baseUrl: "http://x" }, "/jsonapi/node/article");
-    const url = "http://x/jsonapi/node/article";
-    expect(vi.mocked(fetch).mock.calls[0][1].agent).toBe(keepAliveAgentFor(url));
+    expect(vi.mocked(fetch).mock.calls[0][1].dispatcher).toBe(keepAliveDispatcher);
+    expect(vi.mocked(fetch).mock.calls[0][1].agent).toBeUndefined();
   });
 });
 

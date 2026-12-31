@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-
-vi.mock("node-fetch", () => ({ default: vi.fn() }));
-import fetch from "node-fetch";
+import { mockOutboundFetch } from "../helpers/mock-outbound-fetch.js";
 import { getAccessToken, clearToken, OAuthError } from "../../src/lib/oauth.js";
 import { abortCatalogWork, resetCatalogShutdown } from "../../src/lib/catalog-signal.js";
+
+const fetch = mockOutboundFetch();
+
 
 function tokenResponse(body, { ok = true, status = 200 } = {}) {
   return { ok, status, json: async () => body, text: async () => JSON.stringify(body) };

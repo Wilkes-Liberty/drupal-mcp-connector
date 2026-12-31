@@ -12,7 +12,6 @@ import { homedir } from "node:os";
 import process from "node:process";
 import { createInterface } from "node:readline/promises";
 import { stdin as input, stdout as output } from "node:process";
-import fetch from "node-fetch";
 import { CLIENT_VERSION } from "./config.js";
 import { formatTransportPresetHelp, isReservedDocumentationHost, resolveTransportPreset } from "./transports.js";
 import { detectVersionSkew, extractReportedVersions, versionSkewCheck } from "./version-skew.js";
@@ -324,7 +323,7 @@ function buildClientConfigs(answers) {
  * @returns {Promise<{whoami: object, contract_ready: object}>}
  */
 async function runReadinessChecks(answers, options = {}) {
-  const fetchImpl = options.fetchImpl || fetch;
+  const fetchImpl = options.fetchImpl || globalThis.fetch;
   const target = answers.drupalUrl || answers.host;
   if (!target) {
     return skippedChecks("no host URL to probe");
@@ -765,8 +764,11 @@ function isUnreachableError(err) {
  * @returns {string}
  */
 function humanUnreachable(err) {
-  const code = err?.cause?.code || err?.code || err?.name || "network error";
-  return String(code);
+  const code = err?.cause?.code || err?.code;
+  if (typeof code === "string" && code) return code;
+  const name = err?.name;
+  if (name === "AbortError" || name === "TimeoutError") return name;
+  return "network error";
 }
 
 /**

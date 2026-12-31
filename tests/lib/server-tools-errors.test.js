@@ -1,11 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { mockOutboundFetch } from "../helpers/mock-outbound-fetch.js";
 
-vi.mock("node-fetch", () => ({ default: vi.fn() }));
-import fetch from "node-fetch";
 import { callServerTool, listServerTools } from "../../src/lib/server-tools.js";
 import { classifyBridgeError } from "../../src/lib/verify.js";
 import { ERROR_DETAIL_MAX_CHARS } from "../../src/lib/error-body.js";
 import { DataFlowBudgetError, resetDataFlowBudgets } from "../../src/lib/data-flow.js";
+
+const fetch = mockOutboundFetch();
 
 /**
  * The bridge's errors reach the MCP client through every tool that calls it.

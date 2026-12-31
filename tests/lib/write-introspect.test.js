@@ -21,8 +21,10 @@ import { SecurityError } from "../../src/lib/security.js";
 import { createInFlightRegistry, setInFlightRegistry } from "../../src/lib/in-flight.js";
 import { drupalFetch } from "../../src/lib/drupal-fetch.js";
 
-vi.mock("node-fetch", () => ({ default: vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ data: [] }) })) }));
-import fetch from "node-fetch";
+import { mockOutboundFetch } from "../helpers/mock-outbound-fetch.js";
+
+const fetch = mockOutboundFetch(async () => ({ ok: true, status: 200, json: async () => ({ data: [] }) }));
+
 
 const identity = {
   iss: "https://idp.example/realms/agents",

@@ -15,8 +15,6 @@
  *     number of URLs checked (results flag `truncated` when the ceiling is hit).
  */
 
-import nodeFetch from "node-fetch";
-
 /** Default per-request timeout (ms). */
 const DEFAULT_TIMEOUT_MS = 5000;
 /** Default number of concurrent in-flight checks. */
@@ -101,7 +99,7 @@ function isPrivateIp(hostname) {
  * @param {number} [opts.maxConcurrency] In-flight cap (default 5).
  * @param {number} [opts.timeoutMs] Per-request timeout (default 5000).
  * @param {number} [opts.maxLinks] Hard ceiling on URLs checked (default 200).
- * @param {Function} [opts.fetchImpl] Injected fetch (for tests); defaults to node-fetch.
+ * @param {Function} [opts.fetchImpl] Injected fetch (for tests); defaults to globalThis.fetch.
  * @returns {Promise<{checked: number, truncated: boolean, results: Array<{
  *   url: string, ok: boolean, status: ?number, skipped: boolean, reason: ?string}>}>}
  */
@@ -112,7 +110,7 @@ export async function checkLinks(urls, opts = {}) {
     maxConcurrency = DEFAULT_CONCURRENCY,
     timeoutMs = DEFAULT_TIMEOUT_MS,
     maxLinks = DEFAULT_MAX_LINKS,
-    fetchImpl = nodeFetch,
+    fetchImpl = globalThis.fetch,
   } = opts;
 
   const allow = new Set(allowedHosts.map((h) => String(h).toLowerCase()));

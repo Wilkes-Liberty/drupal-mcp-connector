@@ -87,7 +87,7 @@ function languageRequestOptions(options, langcode) {
  * unprefixed path with language headers only (#398 / #303).
  * @param {object} site Resolved site config.
  * @param {string} path Unprefixed JSON:API path.
- * @param {object} [options] node-fetch options (method, body, extra headers).
+ * @param {object} [options] fetch options (method, body, extra headers).
  * @param {?string} langcode
  * @returns {Promise<object|null>}
  */
