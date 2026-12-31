@@ -255,7 +255,7 @@ describe("loadLocalSecrets", () => {
       cwd: "/connector",
       env: { MCP_AGENT_CLIENT_SECRET: "already" },
       readFile: files(new Map([
-        ["/connector/config/config.json", '{"sites":{"prod":{"oauth":{"clientSecretEnv":"MCP_AGENT_CLIENT_SECRET"}}}}'],
+        ["/connector/config/config.json", "{\"sites\":{\"prod\":{\"oauth\":{\"clientSecretEnv\":\"MCP_AGENT_CLIENT_SECRET\"}}}}"],
       ])),
       lookup: () => "",
     });
