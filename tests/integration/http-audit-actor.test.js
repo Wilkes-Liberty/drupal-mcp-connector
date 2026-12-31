@@ -30,7 +30,7 @@ afterEach(async () => {
 });
 
 function finishOk(_req, res) {
-  if (!res.headersSent) res.writeHead(200, { "content-type": "application/json" }).end('{"ok":true}');
+  if (!res.headersSent) res.writeHead(200, { "content-type": "application/json" }).end("{\"ok\":true}");
 }
 
 async function listen(handler) {

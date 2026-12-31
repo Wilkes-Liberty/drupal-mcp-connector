@@ -187,7 +187,7 @@ describe("draftNestedComponents", () => {
     expect(childCall.relationships).toBeUndefined();
     const paragraphInventory = callsEnding(b, "/mcp-translations")
       .find((call) => call.path.includes("/paragraph/"));
-    expect(paragraphInventory.options.headers["If-Match"]).toBe('"50"');
+    expect(paragraphInventory.options.headers["If-Match"]).toBe("\"50\"");
     expect(parentCall.bundle).toBe("p_faq_group");
     expect(parentCall.attributes.field_title).toBe("Questions");
     expect(parentCall.relationships.field_items.data.map((ref) => ref.id)).toEqual([NEW_CHILD, CHILD_B]);
@@ -197,7 +197,7 @@ describe("draftNestedComponents", () => {
     expect(drafts[1].options.headers).toEqual(draftPatchHeaders({
       live: "10", working: "", langcode: "en", preflight: false,
     }));
-    expect(drafts[1].options.headers["If-Match"]).toBe('"10"');
+    expect(drafts[1].options.headers["If-Match"]).toBe("\"10\"");
     expect(drafts[1].options.headers["X-MCP-Draft-Preflight"]).toBe("0");
     const body = JSON.parse(drafts[1].options.body);
     expect(body.meta).toBeUndefined();
@@ -265,8 +265,8 @@ describe("draftNestedComponents", () => {
     ]);
     expect(JSON.parse(translationCalls[0].options.body).data.attributes.field_title).toBe("Nueva pregunta");
     expect(JSON.parse(translationCalls[1].options.body).data.attributes.field_title).toBe("Preguntas");
-    expect(translationCalls[0].options.headers["If-Match"]).toBe('"101"');
-    expect(translationCalls[1].options.headers["If-Match"]).toBe('"102"');
+    expect(translationCalls[0].options.headers["If-Match"]).toBe("\"101\"");
+    expect(translationCalls[1].options.headers["If-Match"]).toBe("\"102\"");
   });
 
   it("does not require the default language as an extra translation", async () => {
@@ -425,7 +425,7 @@ describe("draftNestedComponents", () => {
     expect(drafts[1].options.headers).toEqual(draftPatchHeaders({
       live: "10", working: "11", langcode: "en", preflight: false,
     }));
-    expect(drafts[1].options.headers["If-Match"]).toBe('"10:11"');
+    expect(drafts[1].options.headers["If-Match"]).toBe("\"10:11\"");
     expect(result.draftParentId).toBe(NEW_PARENT);
   });
 
@@ -645,7 +645,7 @@ describe("draftNestedComponents", () => {
     }));
     expect(drafts[0].options.headers["X-MCP-Draft-Preflight"]).toBe("1");
     expect(drafts[1].options.headers["X-MCP-Draft-Preflight"]).toBe("0");
-    expect(drafts[1].options.headers["If-Match"]).toBe('"10"');
+    expect(drafts[1].options.headers["If-Match"]).toBe("\"10\"");
     for (const call of drafts) {
       const body = JSON.parse(call.options.body);
       expect(body.data.relationships).toBeUndefined();

@@ -68,6 +68,17 @@ describe("advertised quality gate", () => {
     );
   });
 
+  it("lint covers tests and Node 22 languageOptions against engines.node", () => {
+    expect(pkg.scripts.lint).toBe("eslint src/ bin/ scripts/ tests/");
+    expect(pkg.scripts["lint:fix"]).toBe("eslint src/ bin/ scripts/ tests/ --fix");
+    expect(agents).toContain("eslint src/ bin/ scripts/ tests/");
+    const eslint = read("eslint.config.js");
+    expect(eslint).toContain("tests/**/*.js");
+    expect(eslint).toMatch(/ecmaVersion:\s*2025/);
+    expect(eslint).toContain("n/no-unsupported-features/node-builtins");
+    expect(eslint).toContain("n/no-unsupported-features/es-syntax");
+  });
+
   it("does not treat a step name as an executed command", () => {
     const namedOnly = [
       "      - name: npm run check",

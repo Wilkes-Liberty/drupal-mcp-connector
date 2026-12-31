@@ -8,7 +8,7 @@ describe("omitLiveComputedMetatag (#283)", () => {
       title: "Socios",
       langcode: "es",
       fields: {
-        field_metatags: '{"title":"Socios","description":"ES"}',
+        field_metatags: "{\"title\":\"Socios\",\"description\":\"ES\"}",
         metatag: [
           { tag: "meta", attributes: { name: "title", content: "Partners" } },
           { tag: "meta", attributes: { name: "description", content: "EN live" } },
@@ -16,7 +16,7 @@ describe("omitLiveComputedMetatag (#283)", () => {
         body: { value: "<p>ES</p>" },
       },
     });
-    expect(out.fields.field_metatags).toBe('{"title":"Socios","description":"ES"}');
+    expect(out.fields.field_metatags).toBe("{\"title\":\"Socios\",\"description\":\"ES\"}");
     expect(out.fields.metatag).toBeUndefined();
     expect(out.fields.body).toEqual({ value: "<p>ES</p>" });
     expect(out._metatagOmitted.reason).toBe(METATAG_OMITTED_NOTE);

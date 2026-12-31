@@ -34,7 +34,7 @@ describe("governed draft continuation", () => {
     const [{ path, options }] = b.rawQuery.mock.calls[0];
     expect(path).toBe("/jsonapi/node/page/example-uuid/mcp-draft");
     expect(options.headers).toEqual(draftPatchHeaders({ live: "10", working: "11", preflight: true }));
-    expect(options.headers).toEqual({ "If-Match": '"10:11"', "X-MCP-Draft-Preflight": "1" });
+    expect(options.headers).toEqual({ "If-Match": "\"10:11\"", "X-MCP-Draft-Preflight": "1" });
     expect(JSON.parse(options.body).data).toMatchObject({ attributes: input.attributes, relationships: input.relationships });
   });
   it("writes through the same endpoint with preflight disabled", async () => {
@@ -114,7 +114,7 @@ describe("governed draft continuation", () => {
     expect(options.headers).toEqual(draftPatchHeaders({
       live: "40", working: "41", langcode: "es", preflight: false,
     }));
-    expect(options.headers["If-Match"]).toBe('"40:41"');
+    expect(options.headers["If-Match"]).toBe("\"40:41\"");
     expect(options.headers["X-MCP-Draft-Langcode"]).toBe("es");
   });
 });
@@ -122,16 +122,16 @@ describe("governed draft continuation", () => {
 describe("draftPatchHeaders", () => {
   it("keeps If-Match and X-MCP-Draft-* names and values byte-identical", () => {
     expect(draftPatchHeaders({ live: "10", working: "11", preflight: true })).toEqual({
-      "If-Match": '"10:11"',
+      "If-Match": "\"10:11\"",
       "X-MCP-Draft-Preflight": "1",
     });
     expect(draftPatchHeaders({ live: "10", working: "", langcode: "en", preflight: false })).toEqual({
-      "If-Match": '"10"',
+      "If-Match": "\"10\"",
       "X-MCP-Draft-Preflight": "0",
       "X-MCP-Draft-Langcode": "en",
     });
     expect(draftPatchHeaders({ live: "20", working: "21", langcode: "en", preflight: true })).toEqual({
-      "If-Match": '"20:21"',
+      "If-Match": "\"20:21\"",
       "X-MCP-Draft-Preflight": "1",
       "X-MCP-Draft-Langcode": "en",
     });
@@ -255,7 +255,7 @@ describe("governed translation create", () => {
     });
     const [{ path, options }] = b.rawQuery.mock.calls[0];
     expect(path).toBe("/jsonapi/paragraph/text_block/p-uuid/mcp-draft/translations");
-    expect(options.headers["If-Match"]).toBe('"3556"');
+    expect(options.headers["If-Match"]).toBe("\"3556\"");
     expect(options.headers["X-MCP-Draft-Langcode"]).toBe("es");
   });
 
@@ -283,7 +283,7 @@ describe("governed translation create", () => {
     const [{ path, options }] = b.rawQuery.mock.calls[0];
     expect(path).toBe("/jsonapi/node/page/example-uuid/mcp-draft/translations");
     expect(options.method).toBe("POST");
-    expect(options.headers["If-Match"]).toBe('"10"');
+    expect(options.headers["If-Match"]).toBe("\"10\"");
     expect(options.headers["X-MCP-Draft-Langcode"]).toBe("es");
     expect(JSON.parse(options.body).data.attributes.langcode).toBeUndefined();
   });
@@ -304,7 +304,7 @@ describe("governed translation create", () => {
     const [{ path, options }] = b.rawQuery.mock.calls[0];
     expect(path).toBe("/jsonapi/media/image/media-uuid/mcp-draft/translations");
     expect(options.method).toBe("POST");
-    expect(options.headers["If-Match"]).toBe('"40"');
+    expect(options.headers["If-Match"]).toBe("\"40\"");
     expect(options.headers["X-MCP-Draft-Langcode"]).toBe("es");
     const body = JSON.parse(options.body);
     expect(body.data.attributes.langcode).toBeUndefined();

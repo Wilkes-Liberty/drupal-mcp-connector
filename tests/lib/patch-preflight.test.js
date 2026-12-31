@@ -2,7 +2,6 @@ import { describe, it, expect, vi } from "vitest";
 import {
   PatchBlockedError,
   WorkingCopyStaleError,
-  StaleCopyError,
   PATCH_BLOCKED_CODE,
   PATCH_BLOCKED_MESSAGE,
   PATCH_WORKING_COPY_STALE_MESSAGE,
@@ -1070,7 +1069,7 @@ describe("revision identity (#420)", () => {
         expect(options.headers).toEqual(draftPatchHeaders({
           live: "20", working: "21", langcode: "en", preflight: true,
         }));
-        expect(options.headers["If-Match"]).toBe('"20:21"');
+        expect(options.headers["If-Match"]).toBe("\"20:21\"");
         expect(options.headers["X-MCP-Draft-Preflight"]).toBe("1");
         expect(options.headers["X-MCP-Draft-Langcode"]).toBe("en");
         const body = JSON.parse(options.body);

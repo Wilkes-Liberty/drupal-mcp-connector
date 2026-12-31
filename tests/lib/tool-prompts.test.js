@@ -67,7 +67,7 @@ describe("tool-prompts", () => {
     // It instructs, it does not itself perform a tool call.
     expect(text).toContain("Make a single call");
     // Supplied args are echoed for the model to use.
-    expect(text).toContain('title = "Hi"');
+    expect(text).toContain("title = \"Hi\"");
   });
 
   it("warns on destructive tools", () => {
@@ -156,7 +156,7 @@ describe("tool-prompts for module-owned tools", () => {
     expect(text).toContain(read.name);
     expect(text).toContain("catalogRevision");
     expect(text).toContain("`arguments`");
-    expect(text).toContain('stage = "won"');
+    expect(text).toContain("stage = \"won\"");
     expect(text).not.toContain("a".repeat(64));
     expect(text).not.toContain("Destructive");
   });
@@ -244,7 +244,7 @@ describe("createPromptSurface", () => {
 
     const live = await surface.describe(toolNameToPromptName(tool.name), { stage: "won" });
     expect(live.messages[0].content.text).toContain("catalogRevision");
-    expect(live.messages[0].content.text).toContain('stage = "won"');
+    expect(live.messages[0].content.text).toContain("stage = \"won\"");
     expect(discover).toHaveBeenCalledTimes(1);
 
     expect((await surface.describe("drupal-list-sites", {})).messages[0].content.text).toContain("drupal_list_sites");

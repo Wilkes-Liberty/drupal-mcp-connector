@@ -12,7 +12,7 @@ import {
 
 describe("createRateLimiter", () => {
   it("allows requests up to the limit, then denies within the window", () => {
-    let t = 1000;
+    const t = 1000;
     const rl = createRateLimiter({ limit: 3, windowMs: 10_000, now: () => t });
     expect(rl.check("a").allowed).toBe(true);   // 1
     expect(rl.check("a").allowed).toBe(true);   // 2
@@ -25,7 +25,7 @@ describe("createRateLimiter", () => {
   });
 
   it("tracks keys independently", () => {
-    let t = 0;
+    const t = 0;
     const rl = createRateLimiter({ limit: 1, windowMs: 1000, now: () => t });
     expect(rl.check("a").allowed).toBe(true);
     expect(rl.check("b").allowed).toBe(true);   // different key, own bucket
@@ -125,7 +125,7 @@ describe("createRateLimiter", () => {
   });
 
   it("commits a hold taken on the overflow bucket against the overflow bucket", () => {
-    let t = 0;
+    const t = 0;
     const rl = createRateLimiter({ limit: 1, windowMs: 1000, now: () => t, maxKeys: 1 });
     expect(rl.check("occupant").allowed).toBe(true);   // map full
     const hold = rl.reserve("spray-1");                 // overflow hold
@@ -207,7 +207,7 @@ describe("createRateLimiter", () => {
   });
 
   it("peek reports exhaustion without consuming a slot", () => {
-    let t = 0;
+    const t = 0;
     const rl = createRateLimiter({ limit: 1, windowMs: 1000, now: () => t });
     expect(rl.peek("a").allowed).toBe(true);
     expect(rl.check("a").allowed).toBe(true);

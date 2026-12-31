@@ -42,7 +42,7 @@ beforeEach(() => {
   backend.rawQuery.mockImplementation(async ({ path }) => {
     if (path.endsWith("/mcp-translations")) throw new Error("Drupal 404 inventory unavailable");
     throw new Error(
-    "Drupal 400 on PATCH /jsonapi/node/article/n1: The selected entity (n1) " +
+      "Drupal 400 on PATCH /jsonapi/node/article/n1: The selected entity (n1) " +
     "does not match the ID in the payload (00000000-0000-4000-a000-000000000001)."
     );
   });

@@ -23,7 +23,7 @@ describe("audit-support", () => {
 
   describe("extractAnchors / extractImages", () => {
     it("pulls hrefs and srcs in document order", () => {
-      const html = '<a href="/a">A</a> <img src="/i.png"> <a href="https://x.com">X</a>';
+      const html = "<a href=\"/a\">A</a> <img src=\"/i.png\"> <a href=\"https://x.com\">X</a>";
       expect(extractAnchors(html)).toEqual(["/a", "https://x.com"]);
       expect(extractImages(html)).toEqual(["/i.png"]);
     });
@@ -36,9 +36,9 @@ describe("audit-support", () => {
   describe("extractEmbeds", () => {
     it("extracts de-duped entity embeds with type + uuid", () => {
       const html =
-        '<drupal-media data-entity-type="media" data-entity-uuid="u1"></drupal-media>' +
-        '<drupal-entity data-entity-uuid="u2" data-entity-type="node"></drupal-entity>' +
-        '<drupal-media data-entity-type="media" data-entity-uuid="u1"></drupal-media>';
+        "<drupal-media data-entity-type=\"media\" data-entity-uuid=\"u1\"></drupal-media>" +
+        "<drupal-entity data-entity-uuid=\"u2\" data-entity-type=\"node\"></drupal-entity>" +
+        "<drupal-media data-entity-type=\"media\" data-entity-uuid=\"u1\"></drupal-media>";
       expect(extractEmbeds(html)).toEqual([
         { entityType: "media", uuid: "u1" },
         { entityType: "node", uuid: "u2" },
@@ -61,6 +61,7 @@ describe("audit-support", () => {
       expect(classifyLink("#top", base).kind).toBe("fragment");
       expect(classifyLink("mailto:a@b.com", base).kind).toBe("mailto");
       expect(classifyLink("tel:+15551234", base).kind).toBe("tel");
+      // eslint-disable-next-line no-script-url -- classifier fixture; javascript: must stay "other"
       expect(classifyLink("javascript:void(0)", base).kind).toBe("other");
     });
   });

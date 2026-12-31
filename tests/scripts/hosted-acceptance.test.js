@@ -543,6 +543,7 @@ describe("runAcceptance with a fake fetch", () => {
             "www-authenticate": `Bearer realm="mcp", error="invalid_token", resource_metadata="${href.replace(/\/mcp$/, "")}/.well-known/oauth-protected-resource/mcp"`,
           });
         }
+        // eslint-disable-next-line security/detect-possible-timing-attacks -- stub issuer fixture, not a secret compare
         if (auth === "Bearer not-a-real-token") {
           return jsonResponse(401, "Unauthorized", {
             "www-authenticate": "Bearer error=\"invalid_token\", error_description=\"Token is not active\"",

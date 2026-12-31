@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { mkdtempSync, mkdirSync, readdirSync, readFileSync, writeFileSync, existsSync } from "fs";
-import { tmpdir } from "os";
-import { join } from "path";
+import { mkdtempSync, mkdirSync, readdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { allDefinitions } from "../../src/tools/index.js";
 import {
@@ -136,7 +136,7 @@ describe("install-commands --modules", () => {
 
   it("renders the module parameters, the call envelope, and no revision value", () => {
     const text = renderClaudeCommandMarkdown(crmCreate);
-    expect(text).toContain('argument-hint: "<stage> [limit]"');
+    expect(text).toContain("argument-hint: \"<stage> [limit]\"");
     expect(text).toContain(`allowed-tools: mcp__drupal__${crmCreate.name}`);
     expect(text).toContain("`catalogRevision`");
     expect(text).toContain("Do not retry");

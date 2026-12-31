@@ -149,7 +149,7 @@ describe("media tools (migrated)", () => {
       if (String(path).endsWith("/mcp-translations")) return mediaInventory();
       expect(path).toBe(`/jsonapi/media/image/${MEDIA_UUID}/mcp-draft`);
       expect(options.headers["X-MCP-Draft-Langcode"]).toBe("es");
-      expect(options.headers["If-Match"]).toBe('"40:41"');
+      expect(options.headers["If-Match"]).toBe("\"40:41\"");
       return {
         data: {
           type: "media--image", id: MEDIA_UUID,
@@ -205,7 +205,7 @@ describe("media tools (migrated)", () => {
     expect(patch[0].path).toBe(`/jsonapi/media/image/${MEDIA_UUID}/mcp-draft`);
     expect(patch[0].options.method).toBe("PATCH");
     expect(patch[0].options.headers["X-MCP-Draft-Langcode"]).toBe("es");
-    expect(patch[0].options.headers["If-Match"]).toBe('"40:41"');
+    expect(patch[0].options.headers["If-Match"]).toBe("\"40:41\"");
     const body = JSON.parse(patch[0].options.body);
     expect(body.data.attributes.name).toBe("Imagen aeroespacial");
     expect(body.data.relationships.field_media_image.data.meta.alt).toBe("Avión");

@@ -283,7 +283,7 @@ describe("typed grant keys (DEV-1535)", () => {
     const messages = warn.mock.calls.map((call) => call[0]);
     expect(messages.filter((line) => String(line).includes("auth.grants uses untyped keys"))).toHaveLength(1);
     expect(messages.filter((line) => String(line).includes("auth.tenantGrants uses untyped keys"))).toHaveLength(1);
-    expect(messages.some((line) => String(line).includes('"content-agent"'))).toBe(true);
+    expect(messages.some((line) => String(line).includes("\"content-agent\""))).toBe(true);
   });
 
   it("refuses to start when a typed key and a bare key share a value", async () => {

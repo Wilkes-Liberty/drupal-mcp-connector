@@ -17,15 +17,15 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 describe("check-principal-key-vectors", () => {
   it("treats identical payloads as equal regardless of key order", () => {
     expect(diffVectorPayloads(
-      '[{"name":"a","expected":{"humanKey":"h","principalKey":"p"}}]',
-      '[{"expected":{"principalKey":"p","humanKey":"h"},"name":"a"}]',
+      "[{\"name\":\"a\",\"expected\":{\"humanKey\":\"h\",\"principalKey\":\"p\"}}]",
+      "[{\"expected\":{\"principalKey\":\"p\",\"humanKey\":\"h\"},\"name\":\"a\"}]",
     )).toBe("");
   });
 
   it("reports a content drift", () => {
     expect(diffVectorPayloads(
-      '[{"name":"a"}]',
-      '[{"name":"b"}]',
+      "[{\"name\":\"a\"}]",
+      "[{\"name\":\"b\"}]",
     )).toMatch(/differs/);
   });
 

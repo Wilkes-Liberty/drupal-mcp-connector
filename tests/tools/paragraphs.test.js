@@ -153,7 +153,7 @@ describe("paragraphs tools", () => {
     expect(call.path).toBe("/jsonapi/paragraph/text/p-uuid-1/mcp-draft");
     expect(call.options.method).toBe("PATCH");
     expect(call.options.headers["X-MCP-Draft-Langcode"]).toBe("es");
-    expect(call.options.headers["If-Match"]).toBe('"3556"');
+    expect(call.options.headers["If-Match"]).toBe("\"3556\"");
     expect(call.options.headers["X-MCP-Draft-State"]).toBe("a".repeat(64));
   });
 
