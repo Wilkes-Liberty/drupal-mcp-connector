@@ -6,9 +6,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /**
- * The launcher cds, sets NODE_EXTRA_CA_CERTS when mkcert exists, warns when
- * the secret table and config.json share no env-var names, and execs node.
- * Keychain lookup stays in src/lib/load-secrets.js.
+ * The launcher cds, sets NODE_EXTRA_CA_CERTS when mkcert exists, and execs
+ * node. Secret-table mismatch diagnosis lives in src/lib/load-secrets.js.
  */
 
 const launcher = fileURLToPath(new URL("../../bin/drupal-mcp-launch.sh", import.meta.url));
@@ -68,57 +67,6 @@ describe("bin/drupal-mcp-launch.sh", () => {
     expect(env.PWD === join(dir, "connector") || env.PWD?.endsWith("/connector")).toBe(true);
   });
 
-  it("warns on stderr when the shipped table matches no config env names, and still exits 0", () => {
-    const { stderr } = runLauncher({
-      config: {
-        sites: {
-          prod: { oauth: { clientSecretEnv: "MCP_AGENT_CLIENT_SECRET" } },
-          admin: { oauth: { clientSecretEnv: "MCP_AGENT_ADMIN_SECRET" } },
-        },
-      },
-    });
-    expect(stderr).toMatch(/drupal-mcp-launch: no secret-table entries match/);
-    expect(stderr).toMatch(/MCP_AGENT_CLIENT_SECRET/);
-    expect(stderr).toMatch(/MCP_AGENT_ADMIN_SECRET/);
-    expect(stderr).toMatch(/config\/secrets\.map is absent/);
-    expect(stderr).toMatch(/Unset: MCP_AGENT_CLIENT_SECRET, MCP_AGENT_ADMIN_SECRET/);
-    expect(stderr).toMatch(/Those sites will fail closed/);
-    expect(stderr).not.toMatch(/Every site requiring a client secret/);
-    expect(stderr).not.toMatch(/drupal-mcp-launch:.*\n.*drupal-mcp-launch:/);
-  });
-
-  it("does not warn per missing Keychain item when the table overlaps config", () => {
-    const { stderr } = runLauncher({
-      config: {
-        sites: {
-          prod: { oauth: { clientSecretEnv: "MCP_CONTENT_PRODUCTION_SECRET" } },
-          admin: { oauth: { clientSecretEnv: "MCP_ADMIN_BREAKGLASS_SECRET" } },
-        },
-      },
-    });
-    expect(stderr).not.toMatch(/drupal-mcp-launch:/);
-  });
-
-  it("does not warn when secrets.map names the config vars", () => {
-    const { stderr } = runLauncher({
-      config: {
-        sites: { prod: { oauth: { clientSecretEnv: "MCP_AGENT_CLIENT_SECRET" } } },
-      },
-      secretsMap: "MCP_AGENT_CLIENT_SECRET=drupal-mcp-agent-secret\n",
-    });
-    expect(stderr).not.toMatch(/drupal-mcp-launch:/);
-  });
-
-  it("names secrets.map when that file exists but matches nothing", () => {
-    const { stderr } = runLauncher({
-      config: {
-        sites: { prod: { oauth: { clientSecretEnv: "MCP_AGENT_CLIENT_SECRET" } } },
-      },
-      secretsMap: "MCP_OTHER=drupal-mcp-other\n",
-    });
-    expect(stderr).toMatch(/config\/secrets\.map does not name them/);
-  });
-
   it("still execs node when secrets.map exists but cannot be read", () => {
     const { env } = runLauncher({
       config: {
@@ -130,18 +78,7 @@ describe("bin/drupal-mcp-launch.sh", () => {
     expect(env.PWD === join(dir, "connector") || env.PWD?.endsWith("/connector")).toBe(true);
   });
 
-  it("falls back to the shipped table when secrets.map cannot be read", () => {
-    const { stderr } = runLauncher({
-      config: {
-        sites: { prod: { oauth: { clientSecretEnv: "MCP_CONTENT_PRODUCTION_SECRET" } } },
-      },
-      secretsMap: "MCP_OTHER=drupal-mcp-other\n",
-      unreadableMap: true,
-    });
-    expect(stderr).not.toMatch(/drupal-mcp-launch:/);
-  });
-
-  it("collects apiTokenEnv as well as clientSecretEnv", () => {
+  it("does not print a shell-side secret-table warning; Node owns that diagnostic", () => {
     const { stderr } = runLauncher({
       config: {
         sites: {
@@ -150,7 +87,6 @@ describe("bin/drupal-mcp-launch.sh", () => {
         },
       },
     });
-    expect(stderr).toMatch(/MCP_AGENT_CLIENT_SECRET/);
-    expect(stderr).toMatch(/DRUPAL_TOKEN_PRODUCTION/);
+    expect(stderr).not.toMatch(/drupal-mcp-launch:/);
   });
 });

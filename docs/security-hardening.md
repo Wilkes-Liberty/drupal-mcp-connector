@@ -334,10 +334,11 @@ name path segments are validated as Drupal machine names.
 ## Per-machine secret map
 
 `bin/drupal-mcp-launch.sh` sets the working directory and (when present) a
-local mkcert CA. If the secret table and `config.json` share no
-`clientSecretEnv` / `apiTokenEnv` names, it prints one stderr line naming
-the mismatch. **Secret loading still runs inside `node src/index.js`**,
-because MCP clients often spawn that file directly.
+local mkcert CA. Secret loading, the table-mismatch warning, and fail-closed
+start live in `src/lib/load-secrets.js` (called from `src/index.js`),
+because MCP clients often spawn that file directly. If the secret table
+and `config.json` share no `clientSecretEnv` / `apiTokenEnv` names, the
+process prints one stderr line naming the mismatch.
 
 The shipped Keychain table matches `config/config.example.json`. If your
 `config/config.json` uses different `oauth.clientSecretEnv` names, put the
