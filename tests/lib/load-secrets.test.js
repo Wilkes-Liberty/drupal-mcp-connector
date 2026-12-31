@@ -174,6 +174,95 @@ describe("loadLocalSecrets", () => {
     expect(secretLoadFatalMessage(loaded)).toBeNull();
   });
 
+  it("warns that already-set names stay set when the table matches none of them", () => {
+    const loaded = loadLocalSecrets({
+      cwd: "/connector",
+      env: {
+        MCP_AGENT_CLIENT_SECRET: "already",
+        MCP_AGENT_ADMIN_SECRET: "already-admin",
+      },
+      readFile: files(new Map([
+        ["/connector/config/config.json", JSON.stringify({
+          sites: {
+            prod: { oauth: { clientSecretEnv: "MCP_AGENT_CLIENT_SECRET" } },
+            admin: { oauth: { clientSecretEnv: "MCP_AGENT_ADMIN_SECRET" } },
+          },
+        })],
+      ])),
+      lookup: () => "",
+    });
+    expect(loaded.unset).toEqual([]);
+    expect(secretLoadFatalMessage(loaded)).toBeNull();
+    expect(secretTableMismatchMessage(loaded)).toMatch(/Named secrets already in the environment stay set/);
+    expect(secretTableMismatchMessage(loaded)).not.toMatch(/Unset:/);
+  });
+
+  it("includes apiTokenEnv names in the mismatch list", () => {
+    const loaded = loadLocalSecrets({
+      cwd: "/connector",
+      env: { MCP_AGENT_CLIENT_SECRET: "already" },
+      readFile: files(new Map([
+        ["/connector/config/config.json", JSON.stringify({
+          sites: {
+            prod: { oauth: { clientSecretEnv: "MCP_AGENT_CLIENT_SECRET" } },
+            token: { apiTokenEnv: "DRUPAL_TOKEN_PRODUCTION" },
+          },
+        })],
+      ])),
+      lookup: () => "",
+    });
+    expect(secretTableMismatchMessage(loaded)).toMatch(/MCP_AGENT_CLIENT_SECRET/);
+    expect(secretTableMismatchMessage(loaded)).toMatch(/DRUPAL_TOKEN_PRODUCTION/);
+  });
+
+  it("falls back to the shipped table when secrets.map cannot be read", () => {
+    const env = {};
+    const loaded = loadLocalSecrets({
+      cwd: "/connector",
+      env,
+      readFile: (path) => {
+        if (String(path).endsWith("secrets.map")) {
+          throw Object.assign(new Error("EACCES"), { code: "EACCES" });
+        }
+        if (String(path).endsWith("config.json")) {
+          return JSON.stringify({
+            sites: { prod: { oauth: { clientSecretEnv: "MCP_CONTENT_PRODUCTION_SECRET" } } },
+          });
+        }
+        throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+      },
+      lookup: (item) => (item === "drupal-mcp-content-production" ? "from-keychain" : ""),
+    });
+    expect(loaded.source).toBe("default");
+    expect(env.MCP_CONTENT_PRODUCTION_SECRET).toBe("from-keychain");
+    expect(secretTableMismatchMessage(loaded)).toBeNull();
+  });
+
+  it("returns no mismatch when config.json is missing", () => {
+    const loaded = loadLocalSecrets({
+      cwd: "/connector",
+      env: {},
+      readFile: files(new Map()),
+      lookup: () => "",
+    });
+    expect(loaded.named).toEqual([]);
+    expect(secretTableMismatchMessage(loaded)).toBeNull();
+    expect(secretLoadFatalMessage(loaded)).toBeNull();
+  });
+
+  it("parses a minified one-line config.json", () => {
+    const loaded = loadLocalSecrets({
+      cwd: "/connector",
+      env: { MCP_AGENT_CLIENT_SECRET: "already" },
+      readFile: files(new Map([
+        ["/connector/config/config.json", '{"sites":{"prod":{"oauth":{"clientSecretEnv":"MCP_AGENT_CLIENT_SECRET"}}}}'],
+      ])),
+      lookup: () => "",
+    });
+    expect(loaded.named).toEqual(["MCP_AGENT_CLIENT_SECRET"]);
+    expect(secretTableMismatchMessage(loaded)).toMatch(/MCP_AGENT_CLIENT_SECRET/);
+  });
+
   it("does not overwrite an env var that is already set", () => {
     const env = { MCP_CONTENT_PRODUCTION_SECRET: "from-parent" };
     loadLocalSecrets({

@@ -1,10 +1,10 @@
 /**
  * Load connector secrets the same way for every entry point.
  *
- * MCP clients often spawn `node src/index.js` directly. The shell launcher
- * cannot be the only place that applies `config/secrets.map`, or a process
- * that skipped the launcher starts, resolves zero sites, and advertises only
- * diagnostic tools — the 2.6.0/#180 failure on this machine.
+ * MCP clients often spawn `node src/index.js` directly. Secret loading
+ * lives here rather than in the shell launcher so a process that skipped
+ * the launcher still applies config/secrets.map and refuses to start if
+ * every named secret is unset — the 2.6.0/#180 failure on this machine.
  *
  * The default table matches config/config.example.json. A gitignored
  * config/secrets.map replaces that table for a deployment whose env-var
