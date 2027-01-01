@@ -48,20 +48,14 @@ export function resetOutboundFetch() {
 }
 
 /**
- * Native fetch with the shared keep-alive dispatcher.
- *
- * `agent` and `size` are node-fetch options and are stripped: undici
- * ignores `agent`, and stream length belongs on `Content-Length`.
+ * Native fetch with the shared undici keep-alive dispatcher.
  *
  * @param {string|URL} url Request URL.
- * @param {RequestInit & {agent?: unknown, size?: number}} [options] Fetch options.
+ * @param {RequestInit} [options] Fetch options.
  * @returns {Promise<Response>}
  */
 export function outboundFetch(url, options = {}) {
-  const rest = { ...options };
-  delete rest.agent;
-  delete rest.size;
-  return fetchImpl(url, { ...rest, dispatcher: keepAliveDispatcher });
+  return fetchImpl(url, { ...options, dispatcher: keepAliveDispatcher });
 }
 
 /**

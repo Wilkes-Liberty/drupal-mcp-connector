@@ -1,5 +1,6 @@
 /**
- * Injectable outbound fetch for tests. Replaces `vi.mock("node-fetch")`.
+ * Injectable outbound fetch for tests. Stubs native fetch (undici dispatcher)
+ * via `setOutboundFetch`.
  */
 
 import { afterEach, beforeEach, vi } from "vitest";

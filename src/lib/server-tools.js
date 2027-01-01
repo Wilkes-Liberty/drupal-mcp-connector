@@ -164,10 +164,10 @@ export const SERVER_TOOL_MAX_BYTES = 262_144;
 const serverToolAbortByResponse = new WeakMap();
 
 /**
- * Native fetch wrapper that maps a kill abort to the generic deny.
- * Native fetch forwards `AbortSignal.reason` on the rejection; body-read
- * AbortErrors still remap from the parent signal. `size` is the former
- * node-fetch response cap and is enforced when the body is read.
+ * Native fetch (undici dispatcher) wrapper that maps a kill abort to the
+ * generic deny. Native fetch forwards `AbortSignal.reason` on the rejection;
+ * body-read AbortErrors still remap from the parent signal. `size` is the
+ * body-read byte cap and is enforced when the body is read.
  *
  * @param {string} endpoint Fully-qualified MCP URL.
  * @param {object} init fetch init without `signal`.
@@ -247,7 +247,8 @@ async function baseHeaders(site, sessionId) {
 
 /**
  * Read a response body, refusing payloads larger than `maxBytes`.
- * Native fetch has no node-fetch `size` option, so the cap is applied here.
+ * Native fetch with the undici dispatcher does not cap response bodies, so
+ * the byte ceiling is applied here.
  *
  * @param {object} res fetch Response or test double.
  * @param {number} maxBytes Inclusive byte ceiling.
