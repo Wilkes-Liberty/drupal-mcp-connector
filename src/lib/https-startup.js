@@ -520,7 +520,7 @@ export async function startHttpsTransport({
       await legacySessionHandler.close?.();
       await new Promise((resolve) => {
         nodeServer.close(() => resolve());
-        nodeServer.closeAllConnections?.();
+        nodeServer.closeAllConnections();
       });
     },
   };
