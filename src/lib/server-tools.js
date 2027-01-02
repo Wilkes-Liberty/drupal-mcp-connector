@@ -149,7 +149,7 @@ const SERVER_TOOL_TIMEOUT_MS = 15_000;
 
 /**
  * Timeout plus the in-flight cancel signal so a kill aborts a governed
- * server-tool POST. The 15s timeout is kept when `AbortSignal.any` is missing.
+ * server-tool POST.
  *
  * @returns {AbortSignal}
  */

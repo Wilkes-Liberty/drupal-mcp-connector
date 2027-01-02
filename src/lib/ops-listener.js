@@ -136,7 +136,7 @@ export async function startOpsListener({
     close: async () => {
       await new Promise((resolve) => {
         server.close(() => resolve());
-        server.closeAllConnections?.();
+        server.closeAllConnections();
       });
     },
   };
